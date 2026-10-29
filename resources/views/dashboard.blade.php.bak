@@ -1,0 +1,205 @@
+<x-app-layout>
+    <x-slot name="header">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <h2 class="text-2xl font-black text-gray-900">
+                    {{ app()->getLocale() === 'ar' ? 'لوحة التحكم' : 'Dashboard' }}
+                </h2>
+                <p class="mt-1 text-sm text-gray-500">
+                    {{ app()->getLocale() === 'ar' ? 'مرحباً بك في NexaBill' : 'Welcome to NexaBill' }}
+                </p>
+            </div>
+
+            <a href="{{ route('subscriptions.index') }}"
+               class="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700">
+                {{ app()->getLocale() === 'ar' ? 'إدارة الاشتراك' : 'Manage Subscription' }}
+            </a>
+        </div>
+    </x-slot>
+
+    <div class="min-h-screen bg-gray-50 px-4 py-8 sm:px-6 lg:px-8">
+        <div class="mx-auto max-w-7xl space-y-8">
+
+            <div class="rounded-3xl bg-gradient-to-r from-indigo-700 to-violet-600 p-6 text-white shadow-lg sm:p-8">
+                <p class="text-sm font-medium text-indigo-100">
+                    {{ app()->getLocale() === 'ar' ? 'الفريق الحالي' : 'Current Team' }}
+                </p>
+
+                <h3 class="mt-2 text-3xl font-black">
+                    {{ $team->name }}
+                </h3>
+
+                <div class="mt-5 flex flex-wrap items-center gap-3">
+                    <span class="rounded-full bg-white/15 px-4 py-2 text-sm">
+                        {{ app()->getLocale() === 'ar' ? 'المشاريع' : 'Projects' }}:
+                        {{ $stats['projects'] }}
+                    </span>
+
+                    <span class="rounded-full bg-white/15 px-4 py-2 text-sm">
+                        {{ app()->getLocale() === 'ar' ? 'الفواتير المدفوعة' : 'Paid Invoices' }}:
+                        {{ $stats['paid_invoices'] }}
+                    </span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                <div class="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+                    <p class="text-sm font-semibold text-gray-500">
+                        {{ app()->getLocale() === 'ar' ? 'المشاريع' : 'Projects' }}
+                    </p>
+                    <p class="mt-3 text-3xl font-black text-gray-900">{{ $stats['projects'] }}</p>
+                    <a href="{{ route('projects.index') }}"
+                       class="mt-4 inline-block text-sm font-bold text-indigo-600 hover:text-indigo-800">
+                        {{ app()->getLocale() === 'ar' ? 'عرض المشاريع ←' : 'View projects →' }}
+                    </a>
+                </div>
+
+                <div class="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+                    <p class="text-sm font-semibold text-gray-500">
+                        {{ app()->getLocale() === 'ar' ? 'الاشتراكات النشطة والتجريبية' : 'Active & Trial Subscriptions' }}
+                    </p>
+                    <p class="mt-3 text-3xl font-black text-gray-900">{{ $stats['active_subscriptions'] }}</p>
+                    <a href="{{ route('subscriptions.index') }}"
+                       class="mt-4 inline-block text-sm font-bold text-indigo-600 hover:text-indigo-800">
+                        {{ app()->getLocale() === 'ar' ? 'عرض الاشتراك ←' : 'View subscription →' }}
+                    </a>
+                </div>
+
+                <div class="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+                    <p class="text-sm font-semibold text-gray-500">
+                        {{ app()->getLocale() === 'ar' ? 'الفواتير المدفوعة' : 'Paid Invoices' }}
+                    </p>
+                    <p class="mt-3 text-3xl font-black text-gray-900">{{ $stats['paid_invoices'] }}</p>
+                </div>
+
+                <div class="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+                    <p class="text-sm font-semibold text-gray-500">
+                        {{ app()->getLocale() === 'ar' ? 'الفواتير قيد الانتظار' : 'Pending Invoices' }}
+                    </p>
+                    <p class="mt-3 text-3xl font-black text-gray-900">{{ $stats['pending_invoices'] }}</p>
+                    <a href="{{ route('subscriptions.invoices') }}"
+                       class="mt-4 inline-block text-sm font-bold text-indigo-600 hover:text-indigo-800">
+                        {{ app()->getLocale() === 'ar' ? 'عرض الفواتير ←' : 'View invoices →' }}
+                    </a>
+                </div>
+            </div>
+
+            <section class="overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-sm">
+                <div class="flex flex-col gap-2 border-b border-gray-100 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h3 class="text-lg font-black text-gray-900">
+                            {{ app()->getLocale() === 'ar' ? 'أحدث الفواتير' : 'Recent Invoices' }}
+                        </h3>
+                        <p class="mt-1 text-sm text-gray-500">
+                            {{ app()->getLocale() === 'ar' ? 'آخر خمس فواتير للفريق الحالي' : 'Latest five invoices for your current team' }}
+                        </p>
+                    </div>
+
+                    <a href="{{ route('subscriptions.invoices') }}"
+                       class="text-sm font-bold text-indigo-600 hover:text-indigo-800">
+                        {{ app()->getLocale() === 'ar' ? 'كل الفواتير ←' : 'All invoices →' }}
+                    </a>
+                </div>
+
+                @if ($recentInvoices->isEmpty())
+                    <div class="px-6 py-12 text-center">
+                        <p class="text-base font-bold text-gray-700">
+                            {{ app()->getLocale() === 'ar' ? 'لا توجد فواتير حتى الآن' : 'No invoices yet' }}
+                        </p>
+                        <p class="mt-2 text-sm text-gray-500">
+                            {{ app()->getLocale() === 'ar' ? 'ستظهر الفواتير هنا عند إنشائها.' : 'Invoices will appear here when created.' }}
+                        </p>
+                    </div>
+                @else
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-100">
+                            <thead class="bg-gray-50">
+                                <tr class="text-xs font-bold uppercase tracking-wide text-gray-500">
+                                    <th class="px-6 py-4 text-start">{{ app()->getLocale() === 'ar' ? 'رقم الفاتورة' : 'Invoice' }}</th>
+                                    <th class="px-6 py-4 text-start">{{ app()->getLocale() === 'ar' ? 'الحالة' : 'Status' }}</th>
+                                    <th class="px-6 py-4 text-start">{{ app()->getLocale() === 'ar' ? 'الإجمالي' : 'Total' }}</th>
+                                    <th class="px-6 py-4 text-start">{{ app()->getLocale() === 'ar' ? 'تاريخ الإنشاء' : 'Created' }}</th>
+                                </tr>
+                            </thead>
+
+                            <tbody class="divide-y divide-gray-50">
+                                @foreach ($recentInvoices as $invoice)
+                                    <tr class="transition hover:bg-gray-50">
+                                        <td class="whitespace-nowrap px-6 py-4 text-sm font-bold text-gray-900">
+                                            {{ $invoice->invoice_number ?? ('#' . $invoice->id) }}
+                                        </td>
+
+                                        <td class="whitespace-nowrap px-6 py-4">
+                                            <span @class([
+                                                'rounded-full px-3 py-1 text-xs font-bold',
+                                                'bg-emerald-50 text-emerald-700' => $invoice->status === 'paid',
+                                                'bg-amber-50 text-amber-700' => in_array($invoice->status, ['pending', 'open'], true),
+                                                'bg-rose-50 text-rose-700' => in_array($invoice->status, ['failed', 'refunded', 'void'], true),
+                                            ])>
+                                                {{ $invoice->status }}
+                                            </span>
+                                        </td>
+
+                                        <td class="whitespace-nowrap px-6 py-4 text-sm font-semibold text-gray-700">
+                                            {{ number_format((float) $invoice->total, 2) }}
+                                            {{ strtoupper($invoice->currency ?? 'USD') }}
+                                        </td>
+
+                                        <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
+                                            {{ $invoice->created_at?->format('Y-m-d') ?? '—' }}
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
+
+            @if ($subscription)
+                <section class="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+                    <h3 class="text-lg font-black text-gray-900">
+                        {{ app()->getLocale() === 'ar' ? 'حالة الاشتراك الحالي' : 'Current Subscription' }}
+                    </h3>
+
+                    <div class="mt-4 flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                            <p class="text-sm text-gray-500">
+                                {{ app()->getLocale() === 'ar' ? 'الحالة' : 'Status' }}
+                            </p>
+                            <p class="mt-1 font-bold text-gray-900">{{ $subscription->status }}</p>
+                        </div>
+
+                        <div>
+                            <p class="text-sm text-gray-500">
+                                {{ app()->getLocale() === 'ar' ? 'تاريخ انتهاء الفترة' : 'Period Ends' }}
+                            </p>
+                            <p class="mt-1 font-bold text-gray-900">
+                                {{ $subscription->ends_at?->format('Y-m-d') ?? '—' }}
+                            </p>
+                        </div>
+
+                        <a href="{{ route('subscriptions.index') }}"
+                           class="rounded-xl border border-gray-200 px-4 py-2 text-sm font-bold text-gray-700 transition hover:bg-gray-50">
+                            {{ app()->getLocale() === 'ar' ? 'إدارة الاشتراك' : 'Manage Subscription' }}
+                        </a>
+                    </div>
+                </section>
+            @else
+                <section class="rounded-3xl border border-dashed border-indigo-200 bg-indigo-50/50 p-6">
+                    <h3 class="text-lg font-black text-gray-900">
+                        {{ app()->getLocale() === 'ar' ? 'لا يوجد اشتراك نشط حالياً' : 'No active subscription' }}
+                    </h3>
+                    <p class="mt-2 text-sm text-gray-600">
+                        {{ app()->getLocale() === 'ar' ? 'استعرض الخطط المتاحة واختر الخطة المناسبة لفريقك.' : 'Explore available plans and choose the right one for your team.' }}
+                    </p>
+                    <a href="{{ route('plans.index') }}"
+                       class="mt-4 inline-flex rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-indigo-700">
+                        {{ app()->getLocale() === 'ar' ? 'استعراض الخطط' : 'Explore Plans' }}
+                    </a>
+                </section>
+            @endif
+
+        </div>
+    </div>
+</x-app-layout>

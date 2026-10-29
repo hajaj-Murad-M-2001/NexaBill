@@ -1,0 +1,28 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('subscriptions', function (Blueprint $table) {
+            $table->timestamp('past_due_since')->nullable()->after('canceled_at');
+        });
+
+        DB::table('subscriptions')
+            ->where('status', 'past_due')
+            ->whereNull('past_due_since')
+            ->update(['past_due_since' => now()]);
+    }
+
+    public function down(): void
+    {
+        Schema::table('subscriptions', function (Blueprint $table) {
+            $table->dropColumn('past_due_since');
+        });
+    }
+};
