@@ -16,7 +16,6 @@ return new class extends Migration
 
             $table->unsignedBigInteger('used_quantity')->default(0);
 
-            // استخدام dateTime يتفادى قيود MySQL/MariaDB الافتراضية للـ timestamp
             $table->dateTime('period_start')->nullable();
             $table->dateTime('period_end')->nullable();
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\AuditLogService;
 use App\Services\Billing\SubscriptionCancellation;
 use Illuminate\Http\Request;
 use Stripe\Exception\ApiErrorException;
@@ -48,6 +49,7 @@ class SubscriptionDashboardController extends Controller
                     'is_boolean' => $item['is_boolean'],
                     'enabled' => $item['is_boolean'] ? $item['enabled'] : null,
                     'used' => $item['is_boolean'] ? null : $item['used'],
+                    'grace_used' => $item['is_boolean'] ? null : ($item['grace_used'] ?? 0),
                     'limit' => $item['is_boolean'] ? null : $item['limit'],
                     'is_unlimited' => ! $item['is_boolean']
                         && $item['limit'] === null,
@@ -74,7 +76,8 @@ class SubscriptionDashboardController extends Controller
 
     public function cancel(
         Request $request,
-        SubscriptionCancellation $cancellation
+        SubscriptionCancellation $cancellation,
+        AuditLogService $auditLogs
     ) {
         $request->validate([
             'reason' => 'nullable|string|max:500',
@@ -108,6 +111,20 @@ class SubscriptionDashboardController extends Controller
                 $subscription,
                 $request->input('reason')
             );
+            $auditLogs->log(
+                action: 'subscription.cancellation_scheduled',
+                team: $team,
+                user: $user,
+                subject: $subscription,
+                description: 'تمت جدولة إلغاء الاشتراك عبر API.',
+                properties: [
+                    'reason' => $request->input('reason'),
+                    'ends_at' => $subscription->ends_at?->toDateTimeString(),
+                    'gateway' => $subscription->gateway,
+                    'source' => 'api',
+                ],
+                category: 'subscription',
+            );
         } catch (ApiErrorException $e) {
             report($e);
 
@@ -125,7 +142,8 @@ class SubscriptionDashboardController extends Controller
 
     public function resume(
         Request $request,
-        SubscriptionCancellation $cancellation
+        SubscriptionCancellation $cancellation,
+        AuditLogService $auditLogs
     ) {
         $user = $request->user();
         $team = $user->currentTeam();
@@ -152,6 +170,20 @@ class SubscriptionDashboardController extends Controller
 
         try {
             $cancellation->undo($subscription);
+            $auditLogs->log(
+                action: 'subscription.resumed',
+                team: $team,
+                user: $user,
+                subject: $subscription,
+                description: 'تم استئناف الاشتراك عبر API.',
+                properties: [
+                    'status' => $subscription->status,
+                    'ends_at' => $subscription->ends_at?->toDateTimeString(),
+                    'gateway' => $subscription->gateway,
+                    'source' => 'api',
+                ],
+                category: 'subscription',
+            );
         } catch (ApiErrorException $e) {
             report($e);
 

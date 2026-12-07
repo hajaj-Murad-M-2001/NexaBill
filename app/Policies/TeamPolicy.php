@@ -66,13 +66,30 @@ class TeamPolicy
         // 4. الـ Admin يستطيع إزالة الأعضاء العاديين فقط
         return $user->isTeamAdmin($team) && ! $targetUser->isTeamAdmin($team);
     }
-        public function transferOwnership(
-    User $user,
-    Team $team,
-    User $newOwner
-): bool {
-    return $team->owner_id === $user->id
-        && $team->hasMember($newOwner);
-}
 
+    public function transferOwnership(
+        User $user,
+        Team $team,
+        User $newOwner
+    ): bool {
+        return $team->owner_id === $user->id
+            && $team->hasMember($newOwner);
+    }
+
+    public function viewAuditLogs(User $user, Team $team): bool
+    {
+        $isMember = $team->users()
+            ->where('users.id', $user->id)
+            ->exists();
+
+        if (! $isMember) {
+            return false;
+        }
+
+        return $team->owner_id === $user->id
+            || $team->users()
+                ->where('users.id', $user->id)
+                ->wherePivotIn('role', ['owner', 'admin'])
+                ->exists();
+    }
 }

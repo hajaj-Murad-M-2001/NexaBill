@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\Invoice;
 use App\Models\PlanPrice;
 use App\Models\Subscription;
@@ -137,9 +138,10 @@ class SubscriptionTrialWebhookTest extends TestCase
         $this->assertSame('active', $subscription->fresh()->status);
     }
 
-    public function test_subscription_updated_syncs_the_real_trial_end_and_status(): void
+    public function test_subscription_updated_syncs_trial_end_status_and_billing_period(): void
     {
         $team = Team::factory()->create();
+
         $subscription = Subscription::factory()->create([
             'team_id' => $team->id,
             'status' => 'trialing',
@@ -148,13 +150,16 @@ class SubscriptionTrialWebhookTest extends TestCase
         ]);
 
         $trialEnd = now()->subHour()->timestamp;
+        $periodStart = now()->subDays(15)->timestamp;
+        $periodEnd = now()->addMonth()->timestamp;
 
         $this->postStripeEvent('evt_trial_upd', 'customer.subscription.updated', [
             'id' => 'sub_trial_4',
             'status' => 'active',
             'cancel_at_period_end' => false,
             'trial_end' => $trialEnd,
-            'current_period_end' => now()->addMonth()->timestamp,
+            'current_period_start' => $periodStart,
+            'current_period_end' => $periodEnd,
             'items' => ['data' => [['price' => ['id' => 'price_unknown']]]],
         ])->assertOk();
 
@@ -162,5 +167,27 @@ class SubscriptionTrialWebhookTest extends TestCase
 
         $this->assertSame('active', $fresh->status);
         $this->assertSame($trialEnd, $fresh->trial_ends_at->timestamp);
+        $this->assertSame($periodStart, $fresh->current_period_start->timestamp);
+        $this->assertSame($periodEnd, $fresh->ends_at->timestamp);
+        $this->assertDatabaseHas('audit_logs', [
+            'team_id' => $team->id,
+            'action' => 'subscription.updated',
+            'category' => 'subscription',
+            'subject_id' => $subscription->id,
+        ]);
+
+        $auditLog = AuditLog::where('team_id', $team->id)
+            ->where('action', 'subscription.updated')
+            ->firstOrFail();
+
+        $this->assertSame(
+            'trialing',
+            $auditLog->properties['old_values']['status']
+        );
+
+        $this->assertSame(
+            'active',
+            $auditLog->properties['new_values']['status']
+        );
     }
 }

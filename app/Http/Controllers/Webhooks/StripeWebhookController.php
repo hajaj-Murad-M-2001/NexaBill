@@ -9,6 +9,7 @@ use App\Models\StripeWebhookEvent;
 use App\Models\Subscription;
 use App\Models\Team;
 use App\Notifications\PaymentFailedNotification;
+use App\Services\AuditLogService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 class StripeWebhookController extends Controller
 {
+    public function __construct(
+        private AuditLogService $auditLogs
+    ) {}
+
     public function handleWebhook(Request $request): Response
     {
         $endpointSecret = config('services.stripe.webhook_secret');
@@ -46,7 +51,6 @@ class StripeWebhookController extends Controller
 
         try {
             $alreadyProcessed = DB::transaction(function () use ($event, $record) {
-                // قفل الصف: لو وصل نفس الحدث مرتين بنفس اللحظة، الثاني بيستنى
                 $locked = StripeWebhookEvent::whereKey($record->id)->lockForUpdate()->first();
 
                 if ($locked->processed_at) {
@@ -78,10 +82,6 @@ class StripeWebhookController extends Controller
         return response()->json(['status' => $alreadyProcessed ? 'already_processed' : 'success']);
     }
 
-    /**
-     * أول نجاح Checkout - بينشئ صف الاشتراك المحلي لأول مرة باستخدام
-     * team_id / plan_price_id من الـ metadata.
-     */
     protected function handleCheckoutSessionCompleted(object $session): void
     {
         $teamId = $session->metadata->team_id ?? null;
@@ -120,6 +120,21 @@ class StripeWebhookController extends Controller
             'gateway_subscription_id' => $stripeSubscriptionId,
             'gateway_customer_id' => $stripeCustomerId,
         ]);
+        $this->auditLogs->log(
+            action: 'subscription.activated',
+            team: $team,
+            user: $team->owner,
+            subject: $subscription,
+            description: 'تم إنشاء اشتراك جديد عبر Stripe Checkout.',
+            properties: [
+                'plan_price_id' => $planPrice->id,
+                'plan_name' => $planPrice->plan->name,
+                'billing_interval' => $planPrice->billing_interval,
+                'gateway' => 'stripe',
+                'trial_days' => $trialDays,
+            ],
+            category: 'subscription',
+        );
 
         // [free-plan] لو الفريق كان على خطة مجانية محلية (بدون Stripe)، بننهيها: صار عنده اشتراك مدفوع
         $team->subscriptions()
@@ -131,9 +146,6 @@ class StripeWebhookController extends Controller
         Log::info("تم إنشاء اشتراك جديد رقم {$subscription->id} للفريق {$team->id} عبر Stripe Checkout.");
     }
 
-    /**
-     * نجاح دفع (أول دفعة أو تجديد) - تمديد الدورة، تأكيد active، وإنشاء فاتورة محلية.
-     */
     protected function handlePaymentSucceeded(object $invoice): void
     {
         $stripeSubscriptionId = $this->extractSubscriptionId($invoice);
@@ -148,31 +160,42 @@ class StripeWebhookController extends Controller
 
         if (! $subscription) {
             // أحياناً invoice.payment_succeeded بيوصل قبل checkout.session.completed.
-            // بنرمي exception عشان الحدث ما يتعلّم "processed" وStripe يعيد المحاولة.
             throw new \RuntimeException("لم يتم إيجاد اشتراك محلي مطابق بعد لـ Stripe subscription: {$stripeSubscriptionId}");
         }
 
-        $periodStart = isset($invoice->lines->data[0]->period->start)
-            ? Carbon::createFromTimestamp($invoice->lines->data[0]->period->start)
+        $periodLine = collect($invoice->lines->data ?? [])->first(
+            function ($line) {
+                $isProration = $line->parent->subscription_item_details->proration
+                    ?? $line->proration
+                    ?? false;
+
+                return $isProration !== true;
+            }
+        );
+
+        $linePeriodStart = $periodLine?->period?->start;
+        $linePeriodEnd = $periodLine?->period?->end;
+
+        $periodStart = $linePeriodStart
+            ? Carbon::createFromTimestamp($linePeriodStart)
             : $subscription->starts_at;
 
-        $periodEnd = isset($invoice->lines->data[0]->period->end)
-            ? Carbon::createFromTimestamp($invoice->lines->data[0]->period->end)
+        $periodEnd = $linePeriodEnd
+            ? Carbon::createFromTimestamp($linePeriodEnd)
             : $subscription->ends_at;
 
-        // لا نعيد تفعيل اشتراك انتهى فعلاً (حدث متأخر/غير مرتب).
-        // canceled_at ما منلمسه هون: customer.subscription.updated هو المسؤول عنه
-        // (دفعة تسوية proration مثلاً ما لازم تلغي "إلغاء بنهاية الفترة").
         if (! in_array($subscription->status, ['canceled', 'expired'], true)) {
-            // [trial] فاتورة التجربة المجانية قيمتها صفر: لا تحوّل trialing لـ active.
-            // الاشتراك بيصير active بأول دفعة فعلية، أو لما customer.subscription.updated يأكّد.
             $isFreeTrialInvoice = $subscription->status === 'trialing'
                 && (int) ($invoice->amount_paid ?? 0) === 0;
 
             $updates = [
                 'ends_at' => $periodEnd,
-                'past_due_since' => null, // الدفع نجح: انتهت فترة السماح
+                'past_due_since' => null,
             ];
+
+            if ($linePeriodStart) {
+                $updates['current_period_start'] = $periodStart;
+            }
 
             if (! $isFreeTrialInvoice) {
                 $updates['status'] = 'active';
@@ -181,7 +204,11 @@ class StripeWebhookController extends Controller
             $subscription->update($updates);
         }
 
-        if (! Invoice::withTrashed()->where('gateway_invoice_id', $invoice->id)->exists()) {
+        $invoiceAlreadyRecorded = Invoice::withTrashed()
+            ->where('gateway_invoice_id', $invoice->id)
+            ->exists();
+
+        if (! $invoiceAlreadyRecorded) {
             Invoice::create([
                 'team_id' => $subscription->team_id,
                 'subscription_id' => $subscription->id,
@@ -196,14 +223,27 @@ class StripeWebhookController extends Controller
                 'gateway' => 'stripe',
                 'gateway_invoice_id' => $invoice->id,
             ]);
+
+            $this->auditLogs->log(
+                action: 'subscription.payment_succeeded',
+                team: $subscription->team,
+                user: $subscription->team->owner,
+                subject: $subscription,
+                description: 'تم استلام دفعة اشتراك بنجاح عبر Stripe.',
+                properties: [
+                    'stripe_invoice_id' => $invoice->id,
+                    'amount_paid' => ($invoice->amount_paid ?? 0) / 100,
+                    'currency' => strtoupper($invoice->currency ?? 'usd'),
+                    'billing_period_start' => $periodStart?->toDateTimeString(),
+                    'billing_period_end' => $periodEnd?->toDateTimeString(),
+                ],
+                category: 'subscription',
+            );
         }
 
         Log::info("تم تجديد الاشتراك رقم {$subscription->id} بنجاح حتى {$periodEnd}.");
     }
 
-    /**
-     * فشل دفع - الحالة past_due + (لاحقاً) إشعار للمستخدم.
-     */
     protected function handlePaymentFailed(object $invoice): void
     {
         $stripeSubscriptionId = $this->extractSubscriptionId($invoice);
@@ -237,17 +277,29 @@ class StripeWebhookController extends Controller
         ]);
 
         if ($isFirstFailure) {
-            // الإشعار بينرسل بعد نجاح الـ transaction (afterCommit)، فلو المعالجة فشلت ما بيطلع إيميل
-            Team::find($subscription->team_id)?->owner?->notify(new PaymentFailedNotification($subscription));
-        }
+            $this->auditLogs->log(
+                action: 'subscription.payment_failed',
+                team: $subscription->team,
+                user: null,
+                subject: $subscription,
+                description: 'فشلت عملية دفع اشتراك عبر Stripe.',
+                properties: [
+                    'stripe_invoice_id' => $invoice->id,
+                    'amount_due' => ($invoice->amount_due ?? 0) / 100,
+                    'currency' => strtoupper($invoice->currency ?? 'usd'),
+                    'gateway' => 'stripe',
+                ],
+                category: 'subscription',
+            );
 
+            // الإشعار يُرسل بعد نجاح المعاملة
+            Team::find($subscription->team_id)?->owner?->notify(
+                new PaymentFailedNotification($subscription)
+            );
+        }
         Log::warning("فشل الدفع للاشتراك رقم {$subscription->id} - تم تحويل الحالة إلى past_due.");
     }
 
-    /**
-     * أي تغيير على الاشتراك من جهة Stripe: ترقية/تخفيض، إلغاء بنهاية الفترة، تغيّر الحالة.
-     * غيّر 'gateway_price_id' لاسم العمود الفعلي اللي بيخزّن Stripe price id عندك.
-     */
     protected function handleSubscriptionUpdated(object $stripeSubscription): void
     {
         $subscription = Subscription::where('gateway_subscription_id', $stripeSubscription->id)->first();
@@ -257,15 +309,22 @@ class StripeWebhookController extends Controller
 
             return;
         }
+        $oldValues = [
+            'status' => $subscription->status,
+            'plan_price_id' => $subscription->plan_price_id,
+            'canceled_at' => $subscription->canceled_at?->toDateTimeString(),
+            'trial_ends_at' => $subscription->trial_ends_at?->toDateTimeString(),
+            'past_due_since' => $subscription->past_due_since?->toDateTimeString(),
+            'current_period_start' => $subscription->current_period_start?->toDateTimeString(),
+            'ends_at' => $subscription->ends_at?->toDateTimeString(),
+        ];
 
-        // تحديث متأخر بعد انتهاء الاشتراك: تجاهله
         if (in_array($subscription->status, ['canceled', 'expired'], true)) {
             return;
         }
 
         $updates = [];
 
-        // 1) تغيّر الخطة
         $stripePriceId = $stripeSubscription->items->data[0]->price->id ?? null;
 
         if ($stripePriceId) {
@@ -276,7 +335,6 @@ class StripeWebhookController extends Controller
             }
         }
 
-        // 2) تغيّر الحالة (canceled بتتعامل معها customer.subscription.deleted)
         $status = match ($stripeSubscription->status ?? null) {
             'active' => 'active',
             'trialing' => 'trialing',
@@ -287,61 +345,109 @@ class StripeWebhookController extends Controller
         if ($status) {
             $updates['status'] = $status;
 
-            // فترة السماح: نسجّل أول لحظة past_due، ونصفّرها لما يرجع الاشتراك سليم
             $updates['past_due_since'] = $status === 'past_due'
                 ? ($subscription->past_due_since ?? now())
                 : null;
         }
 
-        // 3) إلغاء بنهاية الفترة: الاشتراك بيضل فعّال لحد ends_at.
-        // منحتفظ بوقت الإلغاء الأصلي بدل ما نحرّكه مع كل تحديث.
         $updates['canceled_at'] = ($stripeSubscription->cancel_at_period_end ?? false)
             ? ($subscription->canceled_at ?? now())
             : null;
+        $subscriptionItem = $stripeSubscription->items->data[0] ?? null;
 
-        // 4) نهاية الدورة الحالية (الإصدارات الحديثة نقلتها لـ items)
-        $periodEnd = $stripeSubscription->current_period_end
-            ?? $stripeSubscription->items->data[0]->current_period_end
+        $periodStart = $stripeSubscription->current_period_start
+            ?? $subscriptionItem?->current_period_start
             ?? null;
+
+        $periodEnd = $stripeSubscription->current_period_end
+            ?? $subscriptionItem?->current_period_end
+            ?? null;
+
+        if ($periodStart) {
+            $updates['current_period_start'] = Carbon::createFromTimestamp($periodStart);
+        }
 
         if ($periodEnd) {
             $updates['ends_at'] = Carbon::createFromTimestamp($periodEnd);
         }
-
-        // [trial] نهاية التجربة الفعلية من Stripe (أدق من الحساب المحلي)
         if (isset($stripeSubscription->trial_end)) {
             $updates['trial_ends_at'] = Carbon::createFromTimestamp($stripeSubscription->trial_end);
         }
 
         $subscription->update($updates);
+        $newValues = [
+            'status' => $subscription->status,
+            'plan_price_id' => $subscription->plan_price_id,
+            'canceled_at' => $subscription->canceled_at?->toDateTimeString(),
+            'trial_ends_at' => $subscription->trial_ends_at?->toDateTimeString(),
+            'past_due_since' => $subscription->past_due_since?->toDateTimeString(),
+            'current_period_start' => $subscription->current_period_start?->toDateTimeString(),
+            'ends_at' => $subscription->ends_at?->toDateTimeString(),
+        ];
+        if ($oldValues !== $newValues) {
+            $this->auditLogs->log(
+                action: 'subscription.updated',
+                team: $subscription->team,
+                user: null,
+                subject: $subscription,
+                description: 'تم تحديث بيانات الاشتراك من Stripe.',
+                properties: [
+                    'old_values' => $oldValues,
+                    'new_values' => $newValues,
+                    'gateway' => 'stripe',
+                ],
+                category: 'subscription',
+            );
+        }
 
         Log::info("تم تحديث الاشتراك رقم {$subscription->id} من Stripe.", $updates);
     }
 
     protected function handleSubscriptionCanceled(object $stripeSubscription): void
-{
-    $subscription = Subscription::where(
-        'gateway_subscription_id',
-        $stripeSubscription->id
-    )->first();
+    {
+        $subscription = Subscription::where(
+            'gateway_subscription_id',
+            $stripeSubscription->id
+        )->first();
 
-    if (! $subscription) {
-        Log::warning(
-            "لم يتم إيجاد اشتراك محلي مطابق لعملية الإلغاء: {$stripeSubscription->id}"
+        if (! $subscription) {
+            Log::warning(
+                "لم يتم إيجاد اشتراك محلي مطابق لعملية الإلغاء: {$stripeSubscription->id}"
+            );
+
+            return;
+        }
+
+        $oldStatus = $subscription->status;
+        $shouldLog = $subscription->status !== 'canceled'
+        || $subscription->canceled_at === null;
+
+        $subscription->forceFill([
+            'status' => 'canceled',
+            'canceled_at' => $subscription->canceled_at ?? now(),
+        ])->save();
+
+        if ($shouldLog) {
+            $this->auditLogs->log(
+                action: 'subscription.canceled',
+                team: $subscription->team,
+                user: null,
+                subject: $subscription,
+                description: 'تم إلغاء الاشتراك نهائيًا بناءً على إشعار Stripe.',
+                properties: [
+                    'old_status' => $oldStatus,
+                    'new_status' => 'canceled',
+                    'gateway' => 'stripe',
+                ],
+                category: 'subscription',
+            );
+        }
+
+        Log::info(
+            "تم إلغاء الاشتراك رقم {$subscription->id} بناءً على إشعار Stripe."
         );
-
-        return;
     }
 
-    $subscription->forceFill([
-        'status' => 'canceled',
-        'canceled_at' => $subscription->canceled_at ?? now(),
-    ])->save();
-
-    Log::info(
-        "تم إلغاء الاشتراك رقم {$subscription->id} بناءً على إشعار Stripe."
-    );
-}
     protected function extractSubscriptionId(object $invoice): ?string
     {
         return $invoice->subscription

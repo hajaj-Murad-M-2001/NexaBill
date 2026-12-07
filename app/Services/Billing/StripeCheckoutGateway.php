@@ -3,6 +3,7 @@
 namespace App\Services\Billing;
 
 use Stripe\Checkout\Session;
+use Stripe\Exception\ApiErrorException;
 use Stripe\Stripe;
 
 /**
@@ -14,7 +15,7 @@ class StripeCheckoutGateway
     /**
      * @return string رابط صفحة الدفع
      *
-     * @throws \Stripe\Exception\ApiErrorException
+     * @throws ApiErrorException
      */
     public function createSubscriptionSession(array $params): string
     {

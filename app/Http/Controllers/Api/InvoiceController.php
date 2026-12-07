@@ -22,14 +22,17 @@ class InvoiceController extends Controller
         if (! $user->canManageBilling($team)) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'ليس لديك صلاحية عرض فواتير هذا الفريق.',
+                'message' => 'You are not authorized to view this team invoices.',
             ], 403);
         }
 
         $invoices = $team->invoices()
-            ->latest('paid_at')
-            ->get()
-            ->map(function ($invoice) {
+            ->latest('created_at')
+            ->paginate(10);
+
+        return response()->json([
+            'status' => 'success',
+            'invoices' => $invoices->getCollection()->map(function ($invoice) {
                 return [
                     'id' => $invoice->id,
                     'number' => $invoice->invoice_number,
@@ -44,11 +47,13 @@ class InvoiceController extends Controller
                     'status' => $invoice->status,
                     'pdf_url' => null,
                 ];
-            });
-
-        return response()->json([
-            'status' => 'success',
-            'invoices' => $invoices,
+            })->values(),
+            'pagination' => [
+                'current_page' => $invoices->currentPage(),
+                'last_page' => $invoices->lastPage(),
+                'per_page' => $invoices->perPage(),
+                'total' => $invoices->total(),
+            ],
         ]);
     }
 }

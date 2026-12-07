@@ -7,6 +7,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
+
 class BillingPagesTest extends TestCase
 {
     use RefreshDatabase;
@@ -26,7 +27,7 @@ class BillingPagesTest extends TestCase
     public function test_subscriptions_page_renders_without_a_subscription(): void
     {
         $user = User::factory()->create();
-        /** @var \App\Models\User $user */
+        /** @var User $user */
         $this->actingAs($user)->get(route('subscriptions.index'))->assertOk();
     }
 
@@ -84,7 +85,7 @@ class BillingPagesTest extends TestCase
         PlanPrice::factory()->create(['price' => 10, 'trial_period_days' => 14]);
 
         $user = User::factory()->create();
-        /** @var \App\Models\User $user */
+        /** @var User $user */
         $this->actingAs($user)
             ->get(route('subscriptions.index'))
             ->assertOk()
@@ -101,7 +102,7 @@ class BillingPagesTest extends TestCase
             'team_id' => $user->personalTeam->id,
             'status' => 'canceled', // اشتراك Stripe سابق (الـ factory بيحط gateway_subscription_id)
         ]);
-        /** @var \App\Models\User $user */
+        /** @var User $user */
         $this->actingAs($user)
             ->get(route('subscriptions.index'))
             ->assertOk()
@@ -111,7 +112,7 @@ class BillingPagesTest extends TestCase
     public function test_plans_page_redirects_to_subscriptions_page(): void
     {
         $user = User::factory()->create();
-        /** @var \App\Models\User $user */
+        /** @var User $user */
         $this->actingAs($user)
             ->get(route('plans.index'))
             ->assertOk();

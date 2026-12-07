@@ -45,7 +45,7 @@ class Invoice extends Model
         static::created(function (Invoice $invoice) {
             if (empty($invoice->invoice_number)) {
                 $invoice->forceFill([
-                    'invoice_number' => 'INV-' . $invoice->created_at->format('Y') . '-' .
+                    'invoice_number' => 'INV-'.$invoice->created_at->format('Y').'-'.
                         str_pad($invoice->id, 6, '0', STR_PAD_LEFT),
                 ])->saveQuietly();
             }

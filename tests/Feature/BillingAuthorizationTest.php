@@ -71,6 +71,24 @@ it('does not allow a normal member to manage billing', function () {
         ->toBeFalse();
 });
 
+it('does not allow an admin to manage billing for another team', function () {
+    $ownerA = User::factory()->create();
+    $teamA = $ownerA->personalTeam;
+
+    $admin = User::factory()->create();
+    addUserToTeam($admin, $teamA, TeamUser::ROLE_ADMIN);
+
+    $ownerB = User::factory()->create();
+    $teamB = $ownerB->personalTeam;
+
+    addUserToTeam($admin, $teamB, TeamUser::ROLE_MEMBER);
+
+    expect($admin->isTeamAdmin($teamA))->toBeTrue()
+        ->and($admin->canManageBilling($teamA))->toBeTrue()
+        ->and($admin->isTeamAdmin($teamB))->toBeFalse()
+        ->and($admin->canManageBilling($teamB))->toBeFalse();
+});
+
 it('does not allow an outsider to manage billing', function () {
     $owner = User::factory()->create();
 
@@ -80,4 +98,5 @@ it('does not allow an outsider to manage billing', function () {
 
     expect($outsider->canManageBilling($team))
         ->toBeFalse();
+
 });

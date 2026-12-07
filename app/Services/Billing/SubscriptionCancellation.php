@@ -8,8 +8,7 @@ class SubscriptionCancellation
 {
     public function __construct(
         private StripeSubscriptionGateway $stripe
-    ) {
-    }
+    ) {}
 
     public function canCancel(?Subscription $subscription): bool
     {

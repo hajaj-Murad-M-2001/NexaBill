@@ -4,11 +4,10 @@ use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\StripeCheckoutController;
 use App\Http\Controllers\Api\SubscriptionDashboardController;
 use App\Http\Controllers\Api\TeamMemberController;
-use App\Http\Controllers\Webhooks\StripeWebhookController;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 
 RateLimiter::for('api', function (Request $request) {
     return Limit::perMinute(60)->by(
@@ -17,7 +16,7 @@ RateLimiter::for('api', function (Request $request) {
 });
 
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
-           Route::get('/user', function (Request $request) {
+    Route::get('/user', function (Request $request) {
         return $request->user();
     });
 
@@ -73,5 +72,4 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         'transferOwnership',
     ]);
 
-    
 });

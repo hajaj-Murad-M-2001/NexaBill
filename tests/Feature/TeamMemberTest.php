@@ -41,7 +41,6 @@ beforeEach(function () {
     ]);
 });
 
-
 test('يمكن لأي عضو في الفريق عرض قائمة الأعضاء', function () {
     $response = $this->actingAs($this->member)
         ->getJson("/api/teams/{$this->team->id}/members");
@@ -67,7 +66,6 @@ test('يُمنع أي مستخدم خارج الفريق من عرض قائمة 
 
     $response->assertStatus(403);
 });
-
 
 test('يمكن للـ Admin إضافة عضو جديد للفريق', function () {
     $newUser = User::factory()->create([
@@ -152,7 +150,6 @@ test('لا يمكن إضافة مستخدم بدور Owner', function () {
     $response->assertStatus(422);
 });
 
-
 test('يمكن للمالك تغيير دور أي عضو في الفريق', function () {
     $response = $this->actingAs($this->owner)
         ->patchJson(
@@ -186,6 +183,24 @@ test('يمكن للـ Admin تغيير دور عضو عادي', function () {
         'team_id' => $this->team->id,
         'user_id' => $this->member->id,
         'role' => TeamUser::ROLE_BILLING_MANAGER,
+    ]);
+});
+
+test('يُمنع الـ Admin من ترقية عضو عادي إلى Admin', function () {
+    $response = $this->actingAs($this->admin)
+        ->patchJson(
+            "/api/teams/{$this->team->id}/members/{$this->member->id}",
+            [
+                'role' => TeamUser::ROLE_ADMIN,
+            ]
+        );
+
+    $response->assertForbidden();
+
+    $this->assertDatabaseHas('team_users', [
+        'team_id' => $this->team->id,
+        'user_id' => $this->member->id,
+        'role' => TeamUser::ROLE_MEMBER,
     ]);
 });
 
@@ -330,7 +345,6 @@ test('يُمنع إزالة مستخدم ليس عضوًا في الفريق', f
     $response->assertStatus(404);
 });
 
-
 test('يمكن للمالك نقل ملكية الفريق لعضو آخر', function () {
     $response = $this->actingAs($this->owner)
         ->postJson("/api/teams/{$this->team->id}/transfer-ownership", [
@@ -377,8 +391,6 @@ test('يُمنع نقل الملكية لشخص خارج الفريق', function
 
     $response->assertStatus(422);
 
-
-    
 });
 it('يمنع عضو الفريق من عرض أعضاء فريق آخر', function () {
     $teamB = Team::factory()->create();
@@ -506,4 +518,86 @@ test('transfer ownership validates new owner id', function () {
 
     $response->assertStatus(422)
         ->assertJsonValidationErrors('new_owner_id');
+});
+test('owner can add a new admin to the team', function () {
+    $newUser = User::factory()->create([
+        'email' => 'newadmin@example.com',
+    ]);
+
+    $response = $this->actingAs($this->owner)
+        ->postJson("/api/teams/{$this->team->id}/members", [
+            'email' => $newUser->email,
+            'role' => TeamUser::ROLE_ADMIN,
+        ]);
+
+    $response->assertCreated();
+
+    $this->assertDatabaseHas('team_users', [
+        'team_id' => $this->team->id,
+        'user_id' => $newUser->id,
+        'role' => TeamUser::ROLE_ADMIN,
+    ]);
+});
+
+test('admin cannot add another admin to the team', function () {
+    $newUser = User::factory()->create([
+        'email' => 'anotheradmin@example.com',
+    ]);
+
+    $response = $this->actingAs($this->admin)
+        ->postJson("/api/teams/{$this->team->id}/members", [
+            'email' => $newUser->email,
+            'role' => TeamUser::ROLE_ADMIN,
+        ]);
+
+    $response->assertForbidden();
+
+    $this->assertDatabaseMissing('team_users', [
+        'team_id' => $this->team->id,
+        'user_id' => $newUser->id,
+    ]);
+});
+test('يرفض نقل الملكية إلى مستخدم غير موجود', function () {
+    $nonexistentUserId = User::query()->max('id') + 1;
+
+    $response = $this->actingAs($this->owner)
+        ->postJson("/api/teams/{$this->team->id}/transfer-ownership", [
+            'new_owner_id' => $nonexistentUserId,
+        ]);
+
+    $response->assertStatus(422)
+        ->assertJsonValidationErrors('new_owner_id');
+
+    $this->assertDatabaseHas('teams', [
+        'id' => $this->team->id,
+        'owner_id' => $this->owner->id,
+    ]);
+});
+test('يبقى المالك السابق والمالك الجديد أعضاء في الفريق بعد نقل الملكية', function () {
+    $response = $this->actingAs($this->owner)
+        ->postJson("/api/teams/{$this->team->id}/transfer-ownership", [
+            'new_owner_id' => $this->member->id,
+        ]);
+
+    $response->assertOk();
+
+    $this->assertDatabaseHas('teams', [
+        'id' => $this->team->id,
+        'owner_id' => $this->member->id,
+    ]);
+
+    $this->assertDatabaseHas('team_users', [
+        'team_id' => $this->team->id,
+        'user_id' => $this->owner->id,
+        'role' => TeamUser::ROLE_ADMIN,
+    ]);
+
+    $this->assertDatabaseHas('team_users', [
+        'team_id' => $this->team->id,
+        'user_id' => $this->member->id,
+        'role' => TeamUser::ROLE_OWNER,
+    ]);
+
+    expect($this->team->fresh()->users()->whereKey($this->owner->id)->exists())->toBeTrue();
+    expect($this->team->fresh()->users()->whereKey($this->member->id)->exists())->toBeTrue();
 });

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,7 +12,6 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 class User extends Authenticatable
 {
@@ -23,10 +23,12 @@ class User extends Authenticatable
         'password',
         'current_team_id',
     ];
+
     public function isPlatformAdmin(): bool
-{
-    return (bool) $this->is_platform_admin;
-}
+    {
+        return (bool) $this->is_platform_admin;
+    }
+
     protected $hidden = [
         'password',
         'remember_token',
@@ -44,8 +46,8 @@ class User extends Authenticatable
     {
         static::created(function (User $user) {
             $team = $user->ownedTeams()->create([
-                'name' => $user->name . "'s Team",
-                'slug' => Str::slug($user->name . '-team-' . Str::random(5)),
+                'name' => $user->name."'s Team",
+                'slug' => Str::slug($user->name.'-team-'.Str::random(5)),
                 'personal_team' => true,
             ]);
 
@@ -86,7 +88,7 @@ class User extends Authenticatable
             }
         }
 
-        return $this->personalTeam;
+        return $this->personalTeam ?? $this->teams()->first();
     }
 
     public function currentTeamRelation(): BelongsTo
@@ -119,20 +121,35 @@ class User extends Authenticatable
             ->exists();
     }
 
-    
-public function canManageBilling(Team $team): bool
-{
-    if ($team->owner_id === $this->id) {
-        return true;
+    public function canManageBilling(Team $team): bool
+    {
+        if ($team->owner_id === $this->id) {
+            return true;
+        }
+
+        return $this->teams()
+            ->whereKey($team->id)
+            ->wherePivotIn('role', [
+                TeamUser::ROLE_ADMIN,
+                TeamUser::ROLE_BILLING_MANAGER,
+            ])
+            ->exists();
     }
 
-    return $this->teams()
-        ->whereKey($team->id)
-        ->wherePivotIn('role', [
-            TeamUser::ROLE_ADMIN,
-            TeamUser::ROLE_BILLING_MANAGER,
-        ])
-        ->exists();
-}
+    public function canViewInvoices(Team $team): bool
+    {
+        return $this->teams()
+            ->whereKey($team->id)
+            ->exists();
+    }
 
+    public function manualPaymentRequests(): HasMany
+    {
+        return $this->hasMany(ManualPaymentRequest::class, 'requested_by');
+    }
+
+    public function reviewedManualPaymentRequests(): HasMany
+    {
+        return $this->hasMany(ManualPaymentRequest::class, 'reviewed_by');
+    }
 }

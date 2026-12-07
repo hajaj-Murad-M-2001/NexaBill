@@ -71,6 +71,13 @@ class SubscriptionCancellationApiTest extends TestCase
         $this->assertNotNull($fresh->canceled_at);
         $this->assertSame('active', $fresh->status);
         $this->assertSame('Too expensive', $fresh->cancellation_reason);
+        $this->assertDatabaseHas('audit_logs', [
+            'user_id' => $owner->id,
+            'team_id' => $team->id,
+            'action' => 'subscription.cancellation_scheduled',
+            'category' => 'subscription',
+            'subject_id' => $subscription->id,
+        ]);
     }
 
     public function test_billing_manager_can_schedule_subscription_cancellation_via_api(): void
@@ -92,8 +99,8 @@ class SubscriptionCancellationApiTest extends TestCase
                 ->once()
                 ->with('sub_api_1', true);
         });
-        
-        /** @var \App\Models\User $billingManager */
+
+        /** @var User $billingManager */
         $response = $this->actingAs($billingManager)
             ->postJson('/api/subscriptions/cancel');
 
@@ -117,8 +124,8 @@ class SubscriptionCancellationApiTest extends TestCase
         $this->mock(StripeSubscriptionGateway::class, function (MockInterface $mock) {
             $mock->shouldNotReceive('setCancelAtPeriodEnd');
         });
-    /** @var \App\Models\User $member */     
-       $response = $this->actingAs($member)
+        /** @var User $member */
+        $response = $this->actingAs($member)
             ->postJson('/api/subscriptions/cancel');
 
         $response->assertStatus(403);
@@ -146,6 +153,10 @@ class SubscriptionCancellationApiTest extends TestCase
 
         $this->assertNull($fresh->canceled_at);
         $this->assertSame('active', $fresh->status);
+        $this->assertDatabaseMissing('audit_logs', [
+            'team_id' => $team->id,
+            'action' => 'subscription.cancellation_scheduled',
+        ]);
     }
 
     public function test_owner_can_resume_scheduled_subscription_via_api(): void
@@ -172,6 +183,13 @@ class SubscriptionCancellationApiTest extends TestCase
 
         $this->assertNull($subscription->fresh()->canceled_at);
         $this->assertSame('active', $subscription->fresh()->status);
+        $this->assertDatabaseHas('audit_logs', [
+            'user_id' => $owner->id,
+            'team_id' => $team->id,
+            'action' => 'subscription.resumed',
+            'category' => 'subscription',
+            'subject_id' => $subscription->id,
+        ]);
     }
 
     public function test_member_cannot_resume_scheduled_subscription_via_api(): void
@@ -193,7 +211,7 @@ class SubscriptionCancellationApiTest extends TestCase
         $this->mock(StripeSubscriptionGateway::class, function (MockInterface $mock) {
             $mock->shouldNotReceive('setCancelAtPeriodEnd');
         });
-            /** @var \App\Models\User $member */
+        /** @var User $member */
         $response = $this->actingAs($member)
             ->postJson('/api/subscriptions/resume');
 
@@ -218,5 +236,41 @@ class SubscriptionCancellationApiTest extends TestCase
             ->postJson('/api/subscriptions/resume');
 
         $response->assertStatus(400);
+    }
+
+    public function test_admin_in_another_team_cannot_cancel_or_resume_subscription(): void
+    {
+        [$ownerA, $teamA] = $this->teamWithOwner();
+        [$ownerB, $teamB] = $this->teamWithOwner();
+
+        $admin = User::factory()->create();
+
+        $teamA->users()->attach($admin->id, [
+            'role' => TeamUser::ROLE_ADMIN,
+        ]);
+
+        $teamB->users()->attach($admin->id, [
+            'role' => TeamUser::ROLE_MEMBER,
+        ]);
+
+        $admin->setCurrentTeam($teamB);
+
+        $subscription = $this->subscriptionFor($teamB, [
+            'canceled_at' => now()->subDay(),
+        ]);
+
+        $this->mock(StripeSubscriptionGateway::class, function (MockInterface $mock) {
+            $mock->shouldNotReceive('setCancelAtPeriodEnd');
+        });
+
+        $this->actingAs($admin)
+            ->postJson('/api/subscriptions/cancel')
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->postJson('/api/subscriptions/resume')
+            ->assertForbidden();
+
+        $this->assertNotNull($subscription->fresh()->canceled_at);
     }
 }

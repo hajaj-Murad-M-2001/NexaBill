@@ -7,6 +7,7 @@ use App\Models\Subscription;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\Billing\StripeCheckoutGateway;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Mockery\MockInterface;
@@ -60,7 +61,7 @@ class FreePlanFlowTest extends TestCase
     {
         $user = User::factory()->create();
         $planPrice = PlanPrice::factory()->create(['price' => 0]);
-         /** @var \App\Models\User $user */
+        /** @var User $user */
         $this->actingAs($user)
             ->post(route('subscriptions.subscribe'), ['plan_price_id' => $planPrice->id])
             ->assertRedirect(route('subscriptions.index'))
@@ -82,7 +83,7 @@ class FreePlanFlowTest extends TestCase
         ]);
         $originalPlanPriceId = $paid->plan_price_id;
         $free = PlanPrice::factory()->create(['price' => 0]);
-            /** @var \App\Models\User $user */
+        /** @var User $user */
         $this->actingAs($user)
             ->post(route('subscriptions.subscribe'), ['plan_price_id' => $free->id])
             ->assertRedirect(route('subscriptions.index'))
@@ -113,7 +114,7 @@ class FreePlanFlowTest extends TestCase
         Sanctum::actingAs($user);
 
         $this->postJson('/api/subscriptions/checkout', ['plan_price_id' => $planPrice->id])->assertOk();
-            /** @var array $captured */
+        /** @var array $captured */
         $this->assertSame(14, $captured['subscription_data']['trial_period_days']);
     }
 
@@ -141,5 +142,69 @@ class FreePlanFlowTest extends TestCase
         $team = Team::find($user->personalTeam->id);
         $this->assertTrue($team->hasActiveSubscription());
         $this->assertSame('sub_upgrade_1', $team->activeSubscription->gateway_subscription_id);
+    }
+
+    public function test_monthly_free_plan_sets_correct_billing_period(): void
+    {
+        $periodStart = Carbon::parse('2026-01-31 10:00:00');
+        $this->travelTo($periodStart);
+
+        $user = User::factory()->create();
+
+        $planPrice = PlanPrice::factory()->create([
+            'price' => 0,
+            'billing_interval' => 'monthly',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('subscriptions.subscribe'), [
+                'plan_price_id' => $planPrice->id,
+            ])
+            ->assertRedirect(route('subscriptions.index'))
+            ->assertSessionHas('success');
+
+        $subscription = Subscription::where(
+            'team_id',
+            $user->personalTeam->id
+        )->firstOrFail();
+
+        $this->assertEquals(
+            $periodStart,
+            $subscription->current_period_start
+        );
+
+        $this->assertNull($subscription->ends_at);
+    }
+
+    public function test_yearly_free_plan_sets_correct_billing_period(): void
+    {
+        $periodStart = Carbon::parse('2026-11-16 10:00:00');
+        $this->travelTo($periodStart);
+
+        $user = User::factory()->create();
+
+        $planPrice = PlanPrice::factory()->create([
+            'price' => 0,
+            'billing_interval' => 'yearly',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('subscriptions.subscribe'), [
+                'plan_price_id' => $planPrice->id,
+            ])
+            ->assertRedirect(route('subscriptions.index'))
+            ->assertSessionHas('success');
+
+        $subscription = Subscription::where(
+            'team_id',
+            $user->personalTeam->id
+        )->firstOrFail();
+
+        $this->assertEquals(
+            $periodStart,
+            $subscription->current_period_start
+        );
+
+        $this->assertNull($subscription->ends_at);
     }
 }

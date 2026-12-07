@@ -6,6 +6,7 @@ use App\Models\Invoice;
 use App\Models\PlanPrice;
 use App\Models\Project;
 use App\Models\Subscription;
+use App\Models\TeamUser;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -31,7 +32,7 @@ class BillingSecurityTest extends TestCase
     {
         $user = User::factory()->create();
         $planPrice = PlanPrice::factory()->create(['price' => 49.00]);
-        /** @var \App\Models\User $user */
+        /** @var User $user */
         $this->actingAs($user)
             ->post(route('subscriptions.subscribe'), ['plan_price_id' => $planPrice->id])
             ->assertForbidden();
@@ -92,5 +93,81 @@ class BillingSecurityTest extends TestCase
         )->pluck('number')->all();
 
         $this->assertSame([$myInvoice->refresh()->invoice_number], $numbers);
+    }
+
+    public function test_invoice_list_is_paginated(): void
+    {
+        $user = $this->userWithActiveSubscription();
+
+        $base = [
+            'team_id' => $user->personalTeam->id,
+            'status' => 'paid',
+            'currency' => 'USD',
+            'subtotal' => 10,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'paid_at' => now(),
+        ];
+
+        for ($i = 1; $i <= 12; $i++) {
+            Invoice::create($base + [
+                'gateway_invoice_id' => "in_page_{$i}",
+            ]);
+        }
+
+        Sanctum::actingAs($user);
+
+        $response = $this->getJson('/api/subscriptions/invoices')
+            ->assertOk()
+            ->assertJsonPath('pagination.current_page', 1)
+            ->assertJsonPath('pagination.per_page', 10)
+            ->assertJsonPath('pagination.total', 12)
+            ->assertJsonCount(10, 'invoices');
+
+        $this->assertSame(2, $response->json('pagination.last_page'));
+    }
+
+    public function test_billing_manager_cannot_access_another_teams_invoices(): void
+    {
+        $ownerA = $this->userWithActiveSubscription();
+        $ownerB = $this->userWithActiveSubscription();
+
+        $billingManager = User::factory()->create();
+
+        $teamA = $ownerA->personalTeam;
+        $teamB = $ownerB->personalTeam;
+
+        $teamA->users()->attach($billingManager->id, [
+            'role' => TeamUser::ROLE_BILLING_MANAGER,
+        ]);
+
+        $teamB->users()->attach($billingManager->id, [
+            'role' => TeamUser::ROLE_MEMBER,
+        ]);
+
+        $teamA->invoices()->create([
+            'status' => 'paid',
+            'currency' => 'USD',
+            'subtotal' => 10,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'paid_at' => now(),
+        ]);
+
+        $teamB->invoices()->create([
+            'status' => 'paid',
+            'currency' => 'USD',
+            'subtotal' => 20,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'paid_at' => now(),
+        ]);
+
+        $billingManager->setCurrentTeam($teamB);
+
+        Sanctum::actingAs($billingManager);
+
+        $this->getJson('/api/subscriptions/invoices')
+            ->assertForbidden();
     }
 }

@@ -24,8 +24,11 @@ class TeamUser extends Pivot
      * تعريف الأشكال المتاحة للأدوار كـ Constants لتسهيل الاستدعاء في الصلاحيات
      */
     public const ROLE_OWNER = 'owner';
+
     public const ROLE_ADMIN = 'admin';
+
     public const ROLE_MEMBER = 'member';
+
     public const ROLE_BILLING_MANAGER = 'billing_manager';
 
     public static function roles(): array

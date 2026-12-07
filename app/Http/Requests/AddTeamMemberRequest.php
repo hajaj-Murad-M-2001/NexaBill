@@ -1,6 +1,7 @@
 <?php
 
 namespace App\Http\Requests;
+
 use App\Models\TeamUser;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
@@ -10,10 +11,19 @@ class AddTeamMemberRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->can(
-            'addTeamMember',
-            $this->route('team')
-        );
+        $user = $this->user();
+        $team = $this->route('team');
+
+        if (! $user->can('addTeamMember', $team)) {
+            return false;
+        }
+
+        // إنشاء Admin مسموح لمالك الفريق فقط.
+        if ($this->input('role') === TeamUser::ROLE_ADMIN) {
+            return $team->owner_id === $user->id;
+        }
+
+        return true;
     }
 
     public function rules(): array

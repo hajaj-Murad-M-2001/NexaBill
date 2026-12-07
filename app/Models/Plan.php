@@ -43,27 +43,24 @@ class Plan extends Model
         return $this->hasMany(PlanPrice::class);
     }
 
-   
-   public function features(): BelongsToMany
-{
-    return $this->belongsToMany(Feature::class, 'plan_features')
-                ->using(PlanFeature::class)
-                ->withPivot(['limit_value', 'bool_value', 'is_enabled'])
-                ->withTimestamps();
-}
+    public function features(): BelongsToMany
+    {
+        return $this->belongsToMany(Feature::class, 'plan_features')
+            ->using(PlanFeature::class)
+            ->withPivot(['limit_value', 'bool_value', 'is_enabled'])
+            ->withTimestamps();
+    }
 
     public function planFeatures(): HasMany
     {
         return $this->hasMany(PlanFeature::class);
     }
 
-   
     public function subscriptions(): HasManyThrough
     {
         return $this->hasManyThrough(Subscription::class, PlanPrice::class);
     }
 
-   
     public function priceFor(string $currency, string $billingInterval): ?PlanPrice
     {
         return $this->prices()
@@ -73,7 +70,6 @@ class Plan extends Model
             ->first();
     }
 
-    
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true)->orderBy('sort_order');

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Invoice;
 use App\Models\Subscription;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -92,7 +93,7 @@ class InvoiceIntegrityTest extends TestCase
             'gateway_invoice_id' => 'in_unique_test',
         ]);
 
-        $this->expectException(\Illuminate\Database\QueryException::class);
+        $this->expectException(QueryException::class);
 
         Invoice::create([
             'team_id' => $teamId,
@@ -119,12 +120,12 @@ class InvoiceIntegrityTest extends TestCase
         $invoice->delete();
 
         $this->assertDatabaseHas('invoices', [
-    'id' => $invoice->id,
-]);
+            'id' => $invoice->id,
+        ]);
 
-$this->assertNotNull(
-    $invoice->refresh()->deleted_at
-);
+        $this->assertNotNull(
+            $invoice->refresh()->deleted_at
+        );
     }
 
     public function test_soft_deleted_invoice_can_be_retrieved_with_trashed(): void
@@ -143,5 +144,36 @@ $this->assertNotNull(
         $this->assertNotNull(
             Invoice::withTrashed()->find($invoice->id)
         );
+    }
+
+    public function test_invoice_number_must_be_unique(): void
+    {
+        $teamId = Subscription::factory()->create()->team_id;
+
+        $firstInvoice = Invoice::create([
+            'team_id' => $teamId,
+            'status' => 'paid',
+            'currency' => 'USD',
+            'subtotal' => 50.00,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+        ]);
+
+        $duplicateInvoice = new Invoice([
+            'team_id' => $teamId,
+            'status' => 'paid',
+            'currency' => 'USD',
+            'subtotal' => 75.00,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+        ]);
+
+        $duplicateInvoice->forceFill([
+            'invoice_number' => $firstInvoice->invoice_number,
+        ]);
+
+        $this->expectException(QueryException::class);
+
+        $duplicateInvoice->save();
     }
 }

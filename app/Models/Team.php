@@ -39,9 +39,9 @@ class Team extends Model
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'team_users')
-                     ->using(TeamUser::class)
-                     ->withPivot('role')
-                     ->withTimestamps();
+            ->using(TeamUser::class)
+            ->withPivot('role')
+            ->withTimestamps();
     }
 
     public function invitations(): HasMany
@@ -59,16 +59,21 @@ class Team extends Model
         return $this->hasMany(Invoice::class);
     }
 
+    public function manualPaymentRequests(): HasMany
+    {
+        return $this->hasMany(ManualPaymentRequest::class);
+    }
+
+    public function auditLogs(): HasMany
+    {
+        return $this->hasMany(AuditLog::class);
+    }
+
     public function projects(): HasMany
     {
         return $this->hasMany(Project::class);
     }
 
-    /**
-     * عدد أيام السماح بعد فشل الدفع (past_due) قبل ما يُقفل الوصول.
-     * غيّره من config/billing.php => 'grace_days' (الافتراضي 7).
-     * الأفضل يكون أقل من أو يساوي نافذة إعادة المحاولة (Smart Retries) المضبوطة بـ Stripe.
-     */
     protected function graceDays(): int
     {
         return (int) config('billing.grace_days', 7);
@@ -76,18 +81,9 @@ class Team extends Model
 
     public function activeSubscription(): HasOne
     {
-        $graceStartsAfter = now()->subDays($this->graceDays());
-
         return $this->hasOne(Subscription::class)
-                    ->where(function (Builder $query) use ($graceStartsAfter) {
-                        $query->whereIn('status', ['active', 'trialing'])
-                              ->orWhere(function (Builder $subQuery) use ($graceStartsAfter) {
-                                  $subQuery->where('status', 'past_due')
-                                           ->whereNotNull('past_due_since')
-                                           ->where('past_due_since', '>', $graceStartsAfter);
-                              });
-                    })
-                    ->latestOfMany();
+            ->withAccess()
+            ->latestOfMany();
     }
 
     public function hasActiveSubscription(): bool
@@ -97,12 +93,12 @@ class Team extends Model
 
     public function isInGracePeriod(): bool
     {
-        return $this->activeSubscription?->status === 'past_due';
+        $subscription = $this->activeSubscription;
+
+        return $subscription?->status === 'past_due'
+            && $subscription->isWithinAccessPeriod();
     }
 
-    /**
-     * متى بتنتهي فترة السماح؟ null لو مش بفترة سماح.
-     */
     public function graceEndsAt(): ?CarbonInterface
     {
         $subscription = $this->activeSubscription;
@@ -153,10 +149,6 @@ class Team extends Model
             ->first();
     }
 
-    /**
-     * استهلاك مباشر لميزات غير متراكمة، محسوب من مصدرها الحقيقي بالتطبيق.
-     * أضف حالة جديدة هون لكل ميزة is_metered=false تضيفها لاحقاً.
-     */
     protected function liveUsageFor(string $featureCode): ?int
     {
         return match ($featureCode) {
@@ -165,10 +157,6 @@ class Team extends Model
         };
     }
 
-    /**
-     * نقطة الدخول الموحدة لمعرفة "كم استهلك الفريق فعلياً" لميزة رقمية معينة -
-     * بتفرّق تلقائياً بين الحساب الحي والمتراكم، ومصدر وحيد للحقيقة يستخدمه كل الكود.
-     */
     public function currentUsageFor(string $featureCode): int
     {
         $feature = Feature::findByCode($featureCode);
@@ -189,6 +177,7 @@ class Team extends Model
 
         return UsageRecord::where('subscription_id', $subscription->id)
             ->where('feature_id', $feature->id)
+            ->billing()
             ->current()
             ->value('used_quantity') ?? 0;
     }
@@ -204,9 +193,6 @@ class Team extends Model
         return (bool) $planFeature->bool_value;
     }
 
-    /**
-     * كم متبقي من حد ميزة رقمية معينة للفريق. null = غير محدود. 0 = وصل الحد أو ما عنده اشتراك.
-     */
     public function remainingFor(string $featureCode): ?int
     {
         $planFeature = $this->resolvePlanFeature($featureCode);
@@ -234,7 +220,7 @@ class Team extends Model
             ->with('feature')
             ->get()
             ->filter(fn (PlanFeature $planFeature) => $planFeature->is_enabled)
-            ->map(function (PlanFeature $planFeature) {
+            ->map(function (PlanFeature $planFeature) use ($subscription) {
                 $feature = $planFeature->feature;
 
                 if ($feature->is_boolean) {
@@ -249,6 +235,13 @@ class Team extends Model
                 $used = $this->currentUsageFor($feature->code);
                 $remaining = $limit === null ? null : max(0, $limit - $used);
 
+                $graceUsed = UsageRecord::query()
+                    ->where('subscription_id', $subscription->id)
+                    ->where('feature_id', $feature->id)
+                    ->grace()
+                    ->current()
+                    ->value('used_quantity') ?? 0;
+
                 return [
                     'feature' => $feature,
                     'is_boolean' => false,
@@ -256,6 +249,7 @@ class Team extends Model
                     'limit' => $limit,
                     'remaining' => $remaining,
                     'percentage' => $limit ? min(100, round(($used / $limit) * 100)) : null,
+                    'grace_used' => (int) $graceUsed,
                 ];
             });
     }

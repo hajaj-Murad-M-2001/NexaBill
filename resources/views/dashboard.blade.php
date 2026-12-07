@@ -7,7 +7,7 @@
     <x-slot name="header">
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-indigo-600">
+                <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-blue-600">
                     <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
                     NexaBill Workspace
                 </div>
@@ -16,7 +16,7 @@
                     {{ $isArabic ? 'لوحة التحكم' : 'Dashboard' }}
                 </h1>
 
-                <p class="mt-1 text-sm text-slate-500">
+                <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
                     {{ $isArabic ? 'نظرة شاملة على نشاط فريقك واشتراكاتك.' : 'An overview of your team activity and subscription.' }}
                 </p>
             </div>
@@ -24,18 +24,18 @@
             <div class="flex flex-wrap items-center gap-3">
                 <!-- 5. فلتر زمني معرب بالكامل -->
                 <form method="GET" action="{{ route('dashboard') }}" class="flex items-center">
-                    <select name="time_filter" onchange="this.form.submit()" class="rounded-xl border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    <select name="time_filter" onchange="this.form.submit()" class="rounded-xl border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 px-3 py-2.5 text-xs font-bold text-slate-700 shadow-sm focus:border-blue-500 focus:ring-blue-500">
                         <option value="this_month" {{ $currentFilter === 'this_month' ? 'selected' : '' }}>{{ $isArabic ? 'هذا الشهر' : 'This Month' }}</option>
                         <option value="last_30_days" {{ $currentFilter === 'last_30_days' ? 'selected' : '' }}>{{ $isArabic ? 'آخر ٣٠ يومًا' : 'Last 30 Days' }}</option>
                         <option value="custom" {{ $currentFilter === 'custom' ? 'selected' : '' }}>{{ $isArabic ? 'فترة مخصصة' : 'Custom Period' }}</option>
                     </select>
                 </form>
 
-                <a href="{{ route('subscriptions.index') }}"
-                   class="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-600/20 transition hover:-translate-y-0.5 hover:bg-indigo-700">
-                    <span>{{ $isArabic ? 'إدارة الاشتراك' : 'Manage subscription' }}</span>
-                    <span aria-hidden="true">{{ $isArabic ? '←' : '→' }}</span>
-                </a>
+                <a href="{{ route('plans.index') }}"
+   class="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-blue-600/20 transition hover:-translate-y-0.5 hover:bg-blue-700">
+    <span>{{ $isArabic ? 'إضافة اشتراك' : 'Add Subscription' }}</span>
+    <span aria-hidden="true">{{ $isArabic ? '←' : '→' }}</span>
+</a>
             </div>
         </div>
     </x-slot>
@@ -45,13 +45,13 @@
 
             {{-- 1 & 2. بانر داكن مقصّر ومرتب (اسم الفريق، الخطة، حالة الاشتراك) مع زر واحد بارز --}}
             <section class="relative isolate overflow-hidden rounded-2xl bg-slate-950 px-5 py-5 text-white shadow-lg sm:px-8 sm:py-6">
-                <div class="absolute -end-16 -top-24 -z-10 h-48 w-48 rounded-full bg-indigo-500/20 blur-2xl"></div>
+                <div class="absolute -end-16 -top-24 -z-10 h-48 w-48 rounded-full bg-blue-500/20 blur-2xl"></div>
 
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <div class="flex items-center gap-2">
                             <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
-                            <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">
+                            <span class="text-xs font-bold uppercase tracking-wider text-blue-300">
                                 {{ $isArabic ? 'مساحة العمل الحالية' : 'CURRENT WORKSPACE' }}
                             </span>
                         </div>
@@ -61,10 +61,18 @@
                         </h2>
 
                         <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-300">
-                            <div>
-                                <span class="text-slate-400">{{ $isArabic ? 'الخطة:' : 'Plan:' }}</span>
-                                <span class="font-bold text-white">{{ $subscription?->plan_name ?? ($isArabic ? 'غير متوفر' : 'Free / None') }}</span>
-                            </div>
+                           <div>
+    <span class="text-slate-400">{{ $isArabic ? 'الخطة:' : 'Plan:' }}</span>
+    <span class="font-bold text-white">
+        @if ($subscription?->plan?->slug === 'free')
+            {{ $isArabic ? 'الخطة المجانية' : 'Free Plan' }}
+        @elseif ($subscription?->plan)
+            {{ $subscription->plan->name }}
+        @else
+            {{ $isArabic ? 'لا توجد خطة محددة' : 'No Plan Selected' }}
+        @endif
+    </span>
+</div>
                             <span class="text-slate-600">•</span>
                             <div>
                                 <span class="text-slate-400">{{ $isArabic ? 'الحالة:' : 'Status:' }}</span>
@@ -93,10 +101,10 @@
             <section>
                 <div class="mb-3 flex items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-base font-black text-slate-900 sm:text-lg">
+                        <h2 class="text-base font-black text-slate-900 dark:text-white sm:text-lg">
                             {{ $isArabic ? 'ملخص النشاط والمتابعة' : 'Activity & Follow-up Overview' }}
                         </h2>
-                        <p class="text-xs text-slate-500">
+                        <p class="text-xs text-slate-500 dark:text-slate-400">
                             {{ $isArabic ? 'مؤشرات أداء الفريق والمطالبات المالية العاجلة' : 'Key team metrics and urgent alerts' }}
                         </p>
                     </div>
@@ -115,20 +123,27 @@
                                 {{ $isArabic ? 'تتطلب متابعة' : 'Overdue' }}
                             </span>
                         </div>
-                        <p class="mt-4 text-2xl font-black tracking-tight text-rose-900 tabular-nums">
-                            {{ number_format($stats['overdue_amount'] ?? 0, 2) }} <span class="text-xs font-medium">USD</span>
-                        </p>
+                        <div class="mt-4 space-y-1">
+    @forelse(($invoiceAmountsByStatus['overdue'] ?? collect()) as $currencyTotal)
+        <p class="text-xl font-black tracking-tight text-rose-900 tabular-nums">
+            {{ number_format((float) $currencyTotal->amount, 2) }}
+            <span class="text-xs font-medium">{{ strtoupper($currencyTotal->currency) }}</span>
+        </p>
+    @empty
+        <p class="text-xl font-black text-rose-900 tabular-nums">0.00</p>
+    @endforelse
+</div>
                         <p class="mt-0.5 text-xs text-rose-700 font-medium">
-                            {{ ($stats['overdue_count'] ?? 0) }} {{ $isArabic ? 'فواتير متأخرة' : 'overdue invoices' }}
+                            {{ ($stats['overdue_invoices'] ?? 0) }} {{ $isArabic ? 'فواتير متأخرة' : 'overdue invoices' }}
                         </p>
-                        <a href="{{ route('subscriptions.invoices') }}" class="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-rose-700 transition hover:text-rose-900">
+                        <a href="{{ route('invoices.index') }}" class="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-rose-700 transition hover:text-rose-900">
                             {{ $isArabic ? 'متابعة المتأخرات' : 'Review overdue' }}
                             <span aria-hidden="true">{{ $isArabic ? '←' : '→' }}</span>
                         </a>
                     </article>
 
                     {{-- 2. الفواتير المعلقة / قيد الانتظار --}}
-                    <article class="group rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow">
+                    <article class="group rounded-2xl border border-slate-200/80 bg-white dark:border-slate-700 dark:bg-slate-900 p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow">
                         <div class="flex items-start justify-between gap-3">
                             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
                                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -139,16 +154,33 @@
                                 {{ $isArabic ? 'معلقة' : 'Pending' }}
                             </span>
                         </div>
-                        <p class="mt-4 text-2xl font-black tracking-tight text-slate-900 tabular-nums">{{ $stats['pending_invoices'] }}</p>
-                        <p class="mt-0.5 text-xs text-slate-500">{{ $isArabic ? 'الفواتير قيد الانتظار' : 'Awaiting payment' }}</p>
-                        <a href="{{ route('subscriptions.invoices') }}" class="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 transition hover:text-indigo-800">
+                        <div class="mt-4 space-y-1">
+    <p class="text-2xl font-black tracking-tight text-slate-900 dark:text-white tabular-nums">
+        {{ $stats['pending_invoices'] }}
+    </p>
+
+    @forelse($pendingAmountsByCurrency as $currencyTotal)
+        <p class="text-sm font-bold text-slate-700 tabular-nums">
+            {{ number_format((float) $currencyTotal->amount, 2) }}
+            <span class="text-xs font-medium">{{ strtoupper($currencyTotal->currency) }}</span>
+        </p>
+    @empty
+        <p class="text-sm font-medium text-slate-500 dark:text-slate-400">0.00</p>
+    @endforelse
+</div>
+
+<p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400
+">
+    {{ $isArabic ? 'الفواتير قيد الانتظار' : 'Awaiting payment' }}
+</p>
+                        <a href="{{ route('invoices.index') }}" class="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 transition hover:text-blue-800">
                             {{ $isArabic ? 'متابعة الفواتير' : 'Review invoices' }}
                             <span aria-hidden="true">{{ $isArabic ? '←' : '→' }}</span>
                         </a>
                     </article>
 
                     {{-- 3. الفواتير المدفوعة --}}
-                    <article class="group rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow">
+                    <article class="group rounded-2xl border border-slate-200/80 bg-white dark:border-slate-700 dark:bg-slate-900 p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow">
                         <div class="flex items-start justify-between gap-3">
                             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -159,50 +191,127 @@
                                 {{ $isArabic ? 'مدفوعة' : 'Paid' }}
                             </span>
                         </div>
-                        <p class="mt-4 text-2xl font-black tracking-tight text-slate-900 tabular-nums">{{ $stats['paid_invoices'] }}</p>
-                        <p class="mt-0.5 text-xs text-slate-500">{{ $isArabic ? 'إجمالي الفواتير المدفوعة' : 'Total paid invoices' }}</p>
-                        <a href="{{ route('subscriptions.invoices') }}" class="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 transition hover:text-indigo-800">
+                        <div class="mt-4 space-y-1">
+    <p class="text-2xl font-black tracking-tight text-slate-900 dark:text-white tabular-nums">
+        {{ $stats['paid_invoices'] }}
+    </p>
+
+    @forelse(($invoiceAmountsByStatus['paid'] ?? collect()) as $currencyTotal)
+        <p class="text-sm font-bold text-slate-700 tabular-nums">
+            {{ number_format((float) $currencyTotal->amount, 2) }}
+            <span class="text-xs font-medium">{{ strtoupper($currencyTotal->currency) }}</span>
+        </p>
+    @empty
+        <p class="text-sm font-medium text-slate-500">0.00</p>
+    @endforelse
+</div>
+
+<p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+    {{ $isArabic ? 'إجمالي الفواتير المدفوعة' : 'Total paid invoices' }}
+</p>
+
+
+                        <a href="{{ route('invoices.index') }}" class="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 transition hover:text-blue-800">
                             {{ $isArabic ? 'عرض الفواتير' : 'View invoices' }}
                             <span aria-hidden="true">{{ $isArabic ? '←' : '→' }}</span>
                         </a>
                     </article>
 
-                    {{-- 4. المشاريع --}}
-                    <article class="group rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow">
-                        <div class="flex items-start justify-between gap-3">
-                            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                                    <rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 8h8M8 12h5M8 16h3"/>
-                                </svg>
-                            </div>
-                            <span class="rounded-lg bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-500">
-                                {{ $isArabic ? 'المشاريع' : 'Projects' }}
-                            </span>
-                        </div>
-                        <p class="mt-4 text-2xl font-black tracking-tight text-slate-900 tabular-nums">{{ $stats['projects'] }}</p>
-                        <p class="mt-0.5 text-xs text-slate-500">{{ $isArabic ? 'إجمالي مشاريع الفريق' : 'Total team projects' }}</p>
-                        <a href="{{ route('projects.index') }}" class="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 transition hover:text-indigo-800">
-                            {{ $isArabic ? 'عرض المشاريع' : 'View projects' }}
-                            <span aria-hidden="true">{{ $isArabic ? '←' : '→' }}</span>
-                        </a>
-                    </article>
+                    <article class="group rounded-2xl border border-slate-200/80 bg-white dark:border-slate-700 dark:bg-slate-900 p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow">
+    <div class="flex items-start justify-between gap-3">
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="3" y="4" width="18" height="17" rx="3"/>
+                <path d="M16 2v4M8 2v4M3 10h18M8 14h3"/>
+            </svg>
+        </div>
+
+        <span class="rounded-lg bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-600">
+            {{ $isArabic ? 'التجديدات' : 'Renewals' }}
+        </span>
+    </div>
+
+    <p class="mt-4 text-2xl font-black tracking-tight text-slate-900 dark:text-white tabular-nums">
+        {{ $upcomingRenewalsCount }}
+    </p>
+
+    <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+        {{ $isArabic ? 'تجديدات خلال 30 يومًا' : 'Renewals within 30 days' }}
+    </p>
+
+    <a href="{{ route('subscriptions.index') }}" class="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 transition hover:text-blue-800">
+        {{ $isArabic ? 'عرض الاشتراكات' : 'View subscriptions' }}
+        <span aria-hidden="true">{{ $isArabic ? '←' : '→' }}</span>
+    </a>
+</article>
                 </div>
             </section>
+            {{-- Upcoming Renewals --}}
+<section class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-slate-700 dark:bg-slate-900 shadow-sm">
+    <div class="border-b border-slate-100 px-4 py-4 sm:px-6">
+<h2 class="text-base font-black text-slate-900 dark:text-white sm:text-lg">
+             {{ $isArabic ? 'التجديدات القادمة' : 'Upcoming Renewals' }}
+        </h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400">
+            {{ $isArabic ? 'الاشتراكات التي تنتهي خلال 30 يومًا' : 'Subscriptions ending within 30 days' }}
+        </p>
+    </div>
+
+    @forelse($upcomingRenewals as $renewal)
+        <div class="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div>
+                <p class="font-bold text-slate-900 dark:text-white">
+                    {{ $renewal->planPrice?->plan?->name ?? ($isArabic ? 'خطة غير محددة' : 'Unknown plan') }}
+                </p>
+
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    {{ $isArabic ? 'تاريخ التجديد:' : 'Renewal date:' }}
+                    {{ $renewal->ends_at?->format('Y-m-d') ?? '—' }}
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 sm:justify-end">
+                <span class="text-sm font-black text-slate-900 dark:text-white tabular-nums">
+                    {{ number_format((float) ($renewal->planPrice?->price ?? 0), 2) }}
+                    {{ strtoupper($renewal->planPrice?->currency ?? '') }}
+                    <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
+                        / {{ $renewal->planPrice?->billing_interval === 'yearly'
+                            ? ($isArabic ? 'سنوي' : 'year')
+                            : ($isArabic ? 'شهري' : 'month') }}
+                    </span>
+                </span>
+
+                <span class="rounded-lg border px-2.5 py-1 text-xs font-semibold {{ $renewal->statusColorClasses() }}">
+                    {{ $isArabic ? $renewal->statusLabel() : ucfirst(str_replace('_', ' ', $renewal->status)) }}
+                </span>
+            </div>
+        </div>
+    @empty
+        <div class="px-4 py-8 text-center sm:px-6">
+            <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                {{ $isArabic ? 'لا توجد تجديدات قادمة' : 'No upcoming renewals' }}
+            </p>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                {{ $isArabic ? 'لا توجد اشتراكات تنتهي خلال 30 يومًا.' : 'No subscriptions are ending within the next 30 days.' }}
+            </p>
+        </div>
+    @endforelse
+</section>
 
             {{-- 4, 5 & 6. جدول أحدث الفواتير / أو حالة فارغة مختصرة ومضبوطة للجوال تفادياً للتمرير الأفقي --}}
-            <section class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+            <section class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-slate-700 dark:bg-slate-900">
                 <div class="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                     <div>
-                        <h2 class="text-base font-black text-slate-900 sm:text-lg">
+                        <h2 class="text-base font-black text-slate-900 dark:text-white sm:text-lg">
                             {{ $isArabic ? 'أحدث الفواتير' : 'Recent invoices' }}
                         </h2>
-                        <p class="text-xs text-slate-500">
+                        <p class="text-xs text-slate-500 dark:text-slate-400">
                             {{ $isArabic ? 'سجل الفواتير والمدفوعات الأخيرة' : 'Latest billing and invoice records' }}
                         </p>
                     </div>
 
-                    <a href="{{ route('subscriptions.invoices') }}"
-                       class="inline-flex items-center gap-1.5 self-start rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-indigo-50 sm:self-auto">
+                    <a href="{{ route('invoices.index') }}"
+                       class="inline-flex items-center gap-1.5 self-start rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-blue-50 sm:self-auto">
                         {{ $isArabic ? 'جميع الفواتير' : 'All invoices' }}
                         <span aria-hidden="true">{{ $isArabic ? '←' : '→' }}</span>
                     </a>
@@ -210,7 +319,7 @@
 
                 @if ($recentInvoices->isEmpty())
                     <div class="px-6 py-10 text-center">
-                        <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                        <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
                             <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                                 <path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v6h5M9 13h6M9 17h6"/>
                             </svg>
@@ -218,11 +327,11 @@
                         <h3 class="mt-3 text-sm font-bold text-slate-800">
                             {{ $isArabic ? 'لا توجد فواتير نشطة حتى الآن' : 'No invoices yet' }}
                         </h3>
-                        <p class="mx-auto mt-1 max-w-sm text-xs text-slate-500">
+                        <p class="mx-auto mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
                             {{ $isArabic ? 'ابدأ بإنشاء أول فاتورة لتتبع مدفوعات العملاء بسهولة.' : 'Create your first invoice to track payments.' }}
                         </p>
                         <div class="mt-4">
-                            <a href="{{ route('subscriptions.invoices') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow transition hover:bg-indigo-700">
+                            <a href="{{ route('invoices.index') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow transition hover:bg-blue-700">
                                 {{ $isArabic ? '+ إنشاء أول فاتورة' : 'View invoices' }}
                             </a>
                         </div>
@@ -230,7 +339,7 @@
                 @else
                     <div class="overflow-x-auto w-full">
                         <table class="w-full text-start divide-y divide-slate-100 text-xs sm:text-sm">
-                            <thead class="bg-slate-50/80 text-slate-500 font-bold uppercase tracking-wide">
+                            <thead class="bg-slate-50/80 text-slate-500 dark:bg-slate-800 dark:text-slate-400 font-bold uppercase tracking-wide">
                                 <tr>
                                     <th scope="col" class="px-4 py-3.5 text-start sm:px-6">{{ $isArabic ? 'العميل' : 'Customer' }}</th>
                                     <th scope="col" class="px-4 py-3.5 text-start">{{ $isArabic ? 'رقم الفاتورة' : 'Invoice #' }}</th>
@@ -240,14 +349,14 @@
                                 </tr>
                             </thead>
 
-                            <tbody class="divide-y divide-slate-50 text-slate-700">
+                            <tbody class="divide-y divide-slate-50 text-slate-700 dark:divide-slate-700 dark:text-slate-300">
                                 @foreach ($recentInvoices as $invoice)
-                                    <tr class="transition hover:bg-slate-50/60">
-                                        <td class="whitespace-nowrap px-4 py-3 font-medium text-slate-900 sm:px-6">
+                                    <tr class="transition hover:bg-slate-50/60 dark:hover:bg-slate-800/70">
+                                        <td class="whitespace-nowrap px-4 py-3 font-medium text-slate-900 dark:text-white sm:px-6">
                                             {{ $invoice->customer_name ?? $invoice->user?->name ?? ($isArabic ? 'عميل عام' : 'General') }}
                                         </td>
 
-                                        <td class="whitespace-nowrap px-4 py-3 font-bold text-slate-900">
+                                        <td class="whitespace-nowrap px-4 py-3 font-bold text-slate-900 dark:text-white">
                                             {{ $invoice->invoice_number ?? ('#' . $invoice->id) }}
                                         </td>
 
@@ -278,12 +387,12 @@
                                             </span>
                                         </td>
 
-                                        <td class="whitespace-nowrap px-4 py-3 font-semibold text-slate-800">
+                                        <td class="whitespace-nowrap px-4 py-3 font-semibold text-slate-800 dark:text-slate-100">
                                             {{ number_format((float) $invoice->total, 2) }}
                                             <span class="ms-0.5 text-[10px] text-slate-400">{{ strtoupper($invoice->currency ?? 'USD') }}</span>
                                         </td>
 
-                                        <td class="whitespace-nowrap px-4 py-3 text-slate-500 sm:px-6 text-xs">
+                                        <td class="whitespace-nowrap px-4 py-3 text-slate-500 dark:text-slate-400 sm:px-6 text-xs">
                                             {{ $invoice->due_date?->format('Y-m-d') ?? $invoice->created_at?->format('Y-m-d') ?? '—' }}
                                         </td>
                                     </tr>

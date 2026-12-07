@@ -101,9 +101,25 @@ class SubscriptionGracePeriodTest extends TestCase
     public function test_canceled_subscription_has_no_access(): void
     {
         $team = Team::factory()->create();
-        $this->subscriptionFor($team, ['status' => 'canceled']);
+
+        $this->subscriptionFor($team, [
+            'status' => 'canceled',
+            'ends_at' => now()->subSecond(),
+        ]);
 
         $this->assertFalse($team->fresh()->hasActiveSubscription());
+    }
+
+    public function test_canceled_subscription_keeps_access_until_period_end(): void
+    {
+        $team = Team::factory()->create();
+
+        $this->subscriptionFor($team, [
+            'status' => 'canceled',
+            'ends_at' => now()->addDays(5),
+        ]);
+
+        $this->assertTrue($team->fresh()->hasActiveSubscription());
     }
 
     public function test_grace_ends_at_is_start_plus_grace_days(): void
@@ -113,6 +129,31 @@ class SubscriptionGracePeriodTest extends TestCase
         $this->subscriptionFor($team, ['status' => 'past_due', 'past_due_since' => $since]);
 
         $this->assertEquals($since->copy()->addDays(7)->timestamp, $team->fresh()->graceEndsAt()->timestamp);
+    }
+
+    public function test_active_paid_subscription_after_period_end_loses_access(): void
+    {
+        $team = Team::factory()->create();
+
+        $this->subscriptionFor($team, [
+            'status' => 'active',
+            'ends_at' => now()->subSecond(),
+        ]);
+
+        $this->assertFalse($team->fresh()->hasActiveSubscription());
+    }
+
+    public function test_expired_trialing_subscription_loses_access(): void
+    {
+        $team = Team::factory()->create();
+
+        $this->subscriptionFor($team, [
+            'status' => 'trialing',
+            'trial_ends_at' => now()->subSecond(),
+            'ends_at' => null,
+        ]);
+
+        $this->assertFalse($team->fresh()->hasActiveSubscription());
     }
 
     // ---------- الـ webhooks ----------

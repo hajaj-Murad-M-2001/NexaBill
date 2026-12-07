@@ -298,12 +298,13 @@
                                                             <svg class="h-4 w-4" fill="none" stroke="currentColor"
                                                                  viewBox="0 0 24 24" aria-hidden="true">
                                                                 <path stroke-linecap="round" stroke-linejoin="round"
-                                                                      stroke-width="2" d="M5 12h14m-7-7 7 7-7 7" />
+                                                                        stroke-width="2"
+      d="{{ $isArabic ? 'M19 12H5m7 7-7-7 7-7' : 'M5 12h14m-7-7 7 7-7 7' }}" />
                                                             </svg>
                                                         </button>
 
                                                         <p data-checkout-error role="alert"
-                                                           class="mt-2 hidden text-sm text-red-600"></p>
+                                                          class="mt-2 hidden text-sm text-red-600"></p>
                                                     </form>
                                                 @endif
                                             </div>
@@ -435,16 +436,20 @@
 
                         if (!response.ok) {
                             if (response.status === 409 && data.billing_portal_url) {
-                                error.textContent = data.message || form.dataset.errorMessage;
-                                error.classList.remove('hidden');
+                                error.replaceChildren();
+
+                                const message = document.createElement('span');
+                                message.textContent = data.message || form.dataset.errorMessage;
+                                error.appendChild(message);
 
                                 const portalLink = document.createElement('a');
                                 portalLink.href = data.billing_portal_url;
                                 portalLink.textContent = portalText;
-                                portalLink.className = 'mt-2 inline-block font-semibold underline';
+                                portalLink.className = 'mt-2 inline-flex items-center font-semibold underline underline-offset-4';
 
                                 error.appendChild(document.createElement('br'));
                                 error.appendChild(portalLink);
+                                error.classList.remove('hidden');
                             } else {
                                 const validationMessage = data.errors
                                     ? Object.values(data.errors).flat().join(' ')

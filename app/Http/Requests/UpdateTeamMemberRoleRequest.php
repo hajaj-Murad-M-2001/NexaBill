@@ -12,8 +12,21 @@ class UpdateTeamMemberRoleRequest extends FormRequest
     {
         $team = $this->route('team');
         $targetUser = $this->route('user');
+        $user = $this->user();
 
-        return $this->user()->can('updateTeamMemberRole', [$team, $targetUser]);
+        if (! $user || ! $user->can('updateTeamMemberRole', [$team, $targetUser])) {
+            return false;
+        }
+
+        // Only the team owner can assign the Admin role.
+        if (
+            $this->input('role') === TeamUser::ROLE_ADMIN &&
+            (int) $team->owner_id !== (int) $user->id
+        ) {
+            return false;
+        }
+
+        return true;
     }
 
     public function rules(): array

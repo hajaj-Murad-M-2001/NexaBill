@@ -11,7 +11,6 @@ use Stripe\Exception\ApiErrorException;
 
 class StripeCheckoutController extends Controller
 {
-
     private const BLOCKING_STATUSES = [
         'trialing',
         'active',
@@ -59,14 +58,14 @@ class StripeCheckoutController extends Controller
         }
 
         $planPrice = PlanPrice::with('plan')->findOrFail(
-    $request->plan_price_id
-);
+            $request->plan_price_id
+        );
 
-if (! $planPrice->plan?->is_active) {
-    return response()->json([
-        'message' => 'هذه الخطة غير متاحة حالياً.',
-    ], 422);
-}
+        if (! $planPrice->plan?->is_active) {
+            return response()->json([
+                'message' => 'هذه الخطة غير متاحة حالياً.',
+            ], 422);
+        }
 
         if (! $planPrice->gateway_price_id) {
             return response()->json([
@@ -93,9 +92,9 @@ if (! $planPrice->plan?->is_active) {
             ]],
             'mode' => 'subscription',
             'success_url' => config('app.url')
-                . '/subscriptions?checkout=success',
+                .'/subscriptions?checkout=success',
             'cancel_url' => config('app.url')
-                . '/subscriptions?checkout=canceled',
+                .'/subscriptions?checkout=canceled',
             'client_reference_id' => (string) $team->id,
             'metadata' => [
                 'team_id' => $team->id,

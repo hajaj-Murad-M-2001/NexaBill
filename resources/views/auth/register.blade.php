@@ -3,12 +3,12 @@
         $isRtl = app()->getLocale() === 'ar';
     @endphp
 
-    <div class="min-h-screen bg-slate-50 flex flex-col justify-between">
+    <div dir="{{ $isRtl ? 'rtl' : 'ltr' }}" lang="{{ $isRtl ? 'ar' : 'en' }}" class="min-h-screen bg-slate-50 flex flex-col justify-between">
 
         {{-- الهيدر العلوي --}}
         <header class="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 lg:py-6 flex items-center justify-between">
-            <a href="/" class="flex items-center gap-2.5 group focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-xl p-1">
-                <div class="w-9 h-9 lg:w-10 lg:h-10 bg-indigo-600 text-white rounded-xl flex items-center justify-center font-black text-lg lg:text-xl shadow-md shadow-indigo-200 group-hover:scale-105 transition-transform">
+            <a href="/" class="flex items-center gap-2.5 group focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-xl p-1">
+                <div class="w-9 h-9 lg:w-10 lg:h-10 bg-blue-600 text-white rounded-xl flex items-center justify-center font-black text-lg lg:text-xl shadow-md shadow-blue-200 group-hover:scale-105 transition-transform">
                     N
                 </div>
                 <span class="font-black text-lg lg:text-xl text-slate-900 tracking-tight">NexaBill</span>
@@ -25,7 +25,7 @@
                 </form>
 
                 {{-- زر العودة للرئيسية --}}
-                <a href="/" class="text-xs font-bold text-slate-600 hover:text-indigo-600 transition flex items-center gap-1.5 px-2.5 py-2">
+                <a href="/" class="text-xs font-bold text-slate-600 hover:text-blue-600 transition flex items-center gap-1.5 px-2.5 py-2">
                     <svg class="w-4 h-4 {{ $isRtl ? 'rotate-180' : '' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
                     </svg>
@@ -39,7 +39,7 @@
             <div class="w-full max-w-5xl bg-white border border-slate-200/80 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
 
                 {{-- نموذج إنشاء الحساب (يظهر أولاً على الموبايل) --}}
-                <div class="lg:col-span-7 p-6 sm:p-8 lg:p-12 flex flex-col justify-center bg-white order-1 lg:order-2" x-data="{ showPassword: false, showConfirmPassword: false }">
+                <div class="lg:col-span-7 p-6 sm:p-8 lg:p-12 flex flex-col justify-center bg-white order-1 lg:order-2"x-data="{ showPassword: false, showConfirmPassword: false, isSubmitting: false }">
                     <div class="max-w-md w-full mx-auto space-y-5 lg:space-y-6">
 
                         <div>
@@ -51,7 +51,12 @@
                             </p>
                         </div>
 
-                        <form method="POST" action="{{ route('register') }}" class="space-y-4">
+                        <form
+    method="POST"
+    action="{{ route('register') }}"
+    class="space-y-4"
+    @submit="if (isSubmitting) { $event.preventDefault(); return; } isSubmitting = true"
+>
                             @csrf
 
                             {{-- Name --}}
@@ -61,7 +66,7 @@
                                 </label>
                                 <input id="name" type="text" name="name" value="{{ old('name') }}" required autofocus autocomplete="name"
                                        placeholder="{{ __('اسم المستخدم') }}"
-                                       class="w-full rounded-2xl border-slate-200 shadow-xs focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 text-sm py-3 px-4 text-slate-900 transition-all placeholder:text-slate-400">
+                                       class="w-full rounded-2xl border-slate-200 shadow-xs focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 text-sm py-3 px-4 text-slate-900 transition-all placeholder:text-slate-400">
                                 <x-input-error :messages="$errors->get('name')" class="mt-1.5 text-xs text-rose-600 font-medium" />
                             </div>
 
@@ -70,9 +75,9 @@
                                 <label for="email" class="block text-xs font-bold text-slate-700 mb-1.5">
                                     {{ __('البريد الإلكتروني') }}
                                 </label>
-                                <input id="email" type="email" name="email" value="{{ old('email') }}" required autocomplete="username"
+                                <input id="email" type="email" name="email" dir="ltr" value="{{ old('email') }}" required autocomplete="username"
                                        placeholder="name@company.com"
-                                       class="w-full rounded-2xl border-slate-200 shadow-xs focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 text-sm py-3 px-4 text-slate-900 transition-all placeholder:text-slate-400">
+                                       class="w-full rounded-2xl border-slate-200 shadow-xs focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 text-sm py-3 px-4 text-slate-900 transition-all placeholder:text-slate-400">
                                 <x-input-error :messages="$errors->get('email')" class="mt-1.5 text-xs text-rose-600 font-medium" />
                             </div>
 
@@ -84,12 +89,12 @@
                                 <div class="relative">
                                     <input id="password" :type="showPassword ? 'text' : 'password'" name="password" required autocomplete="new-password"
                                            placeholder="••••••••"
-                                           class="w-full rounded-2xl border-slate-200 shadow-xs focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 text-sm py-3 px-4 text-slate-900 transition-all {{ $isRtl ? 'pl-11' : 'pr-11' }}">
+                                           class="w-full rounded-2xl border-slate-200 shadow-xs focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 text-sm py-3 px-4 text-slate-900 transition-all {{ $isRtl ? 'pl-11' : 'pr-11' }}">
 
                                     <button type="button"
                                             @click="showPassword = !showPassword"
                                             aria-label="{{ __('إظهار أو إخفاء كلمة المرور') }}"
-                                            class="absolute {{ $isRtl ? 'left-3' : 'right-3' }} top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-lg p-1 transition">
+                                            class="absolute {{ $isRtl ? 'left-3' : 'right-3' }} top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-lg p-1 transition">
                                         <svg x-show="!showPassword" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
@@ -111,12 +116,12 @@
                                 <div class="relative">
                                     <input id="password_confirmation" :type="showConfirmPassword ? 'text' : 'password'" name="password_confirmation" required autocomplete="new-password"
                                            placeholder="••••••••"
-                                           class="w-full rounded-2xl border-slate-200 shadow-xs focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 text-sm py-3 px-4 text-slate-900 transition-all {{ $isRtl ? 'pl-11' : 'pr-11' }}">
+                                           class="w-full rounded-2xl border-slate-200 shadow-xs focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 text-sm py-3 px-4 text-slate-900 transition-all {{ $isRtl ? 'pl-11' : 'pr-11' }}">
 
                                     <button type="button"
                                             @click="showConfirmPassword = !showConfirmPassword"
                                             aria-label="{{ __('إظهار أو إخفاء كلمة المرور') }}"
-                                            class="absolute {{ $isRtl ? 'left-3' : 'right-3' }} top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-lg p-1 transition">
+                                            class="absolute {{ $isRtl ? 'left-3' : 'right-3' }} top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-lg p-1 transition">
                                         <svg x-show="!showConfirmPassword" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
@@ -131,19 +136,51 @@
                             </div>
 
                             {{-- Submit Button --}}
-                            <div class="pt-2">
-                                <button type="submit" class="w-full py-3.5 px-4 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white rounded-2xl font-bold text-sm transition-all shadow-md shadow-indigo-200 flex items-center justify-center gap-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                                    <span>{{ __('إنشاء الحساب') }}</span>
-                                    <svg class="w-4 h-4 {{ $isRtl ? 'rotate-180' : '' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
-                                    </svg>
-                                </button>
-                            </div>
+<div class="pt-2">
+    <button
+        type="submit"
+        :disabled="isSubmitting"
+        :class="{ 'opacity-70 cursor-not-allowed': isSubmitting }"
+        class="w-full py-3.5 px-4 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white rounded-2xl font-bold text-sm transition-all shadow-md shadow-blue-200 flex items-center justify-center gap-2 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:hover:bg-blue-600"
+    >
+        <svg
+            x-show="isSubmitting"
+            x-cloak
+            class="w-4 h-4 animate-spin"
+            fill="none"
+            viewBox="0 0 24 24"
+        >
+            <circle class="opacity-25" cx="12" cy="12" r="10"
+                    stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor"
+                  d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+        </svg>
+
+        <span x-show="!isSubmitting">
+            {{ __('إنشاء الحساب') }}
+        </span>
+
+        <span x-show="isSubmitting" x-cloak>
+            {{ __('جارٍ إنشاء الحساب...') }}
+        </span>
+
+        <svg
+            x-show="!isSubmitting"
+            class="w-4 h-4 {{ $isRtl ? 'rotate-180' : '' }}"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+        >
+            <path stroke-linecap="round" stroke-linejoin="round"
+                  stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+        </svg>
+    </button>
+</div>
                         </form>
 
                         <p class="text-center text-xs text-slate-500 pt-3 border-t border-slate-100 font-medium">
                             {{ __('لديك حساب بالفعل؟') }}
-                            <a href="{{ route('login') }}" class="text-indigo-600 hover:text-indigo-800 font-bold transition focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-md p-0.5 ms-1">
+                            <a href="{{ route('login') }}" class="text-blue-600 hover:text-blue-800 font-bold transition focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-md p-0.5 ms-1">
                                 {{ __('تسجيل الدخول') }}
                             </a>
                         </p>
@@ -152,11 +189,11 @@
                 </div>
 
                 {{-- لوحة التعريف بالمنتج --}}
-                <div class="lg:col-span-5 bg-gradient-to-br from-indigo-900 via-indigo-950 to-slate-900 p-6 sm:p-8 lg:p-12 text-white flex flex-col justify-between relative overflow-hidden order-2 lg:order-1">
-                    <div class="absolute -right-20 -top-20 w-60 h-60 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
+                <div class="lg:col-span-5 bg-gradient-to-br from-blue-900 via-blue-950 to-slate-900 p-6 sm:p-8 lg:p-12 text-white flex flex-col justify-between relative overflow-hidden order-2 lg:order-1">
+                    <div class="absolute -right-20 -top-20 w-60 h-60 bg-blue-500/10 rounded-full blur-3xl pointer-events-none"></div>
 
                     <div class="relative z-10 space-y-4 lg:space-y-6">
-                        <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                        <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30">
                             {{ __('منصة إدارة الاشتراكات') }}
                         </span>
 
@@ -171,15 +208,15 @@
 
                     <div class="relative z-10 space-y-3 pt-6 lg:pt-8 border-t border-slate-800/80 mt-6 lg:mt-8 hidden sm:block">
                         <div class="flex items-center gap-3 text-xs text-slate-300">
-                            <span class="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold text-xs shrink-0">✓</span>
+                            <span class="w-6 h-6 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold text-xs shrink-0">✓</span>
                             <span>{{ __('إعداد فوري ومساحة عمل مخصصة') }}</span>
                         </div>
                         <div class="flex items-center gap-3 text-xs text-slate-300">
-                            <span class="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold text-xs shrink-0">✓</span>
+                            <span class="w-6 h-6 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold text-xs shrink-0">✓</span>
                             <span>{{ __('خطط مرنة تلبي احتياجات الأفراد والفرق') }}</span>
                         </div>
                         <div class="flex items-center gap-3 text-xs text-slate-300">
-                            <span class="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold text-xs shrink-0">✓</span>
+                            <span class="w-6 h-6 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold text-xs shrink-0">✓</span>
                             <span>{{ __('دعم كامل للفواتير والمدفوعات الآمنة') }}</span>
                         </div>
                     </div>

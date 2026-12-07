@@ -15,37 +15,76 @@ class DashboardController extends Controller
 
         $subscription = $team->activeSubscription;
 
-        $stats = [
-            'projects' => $team->projects()->count(),
+        $invoices = $team->invoices();
 
+        $stats = [
             'active_subscriptions' => $team->subscriptions()
                 ->whereIn('status', ['active', 'trialing'])
                 ->count(),
 
-            'paid_invoices' => $team->invoices()
+            'paid_invoices' => (clone $invoices)
                 ->where('status', 'paid')
                 ->count(),
 
-            'pending_invoices' => $team->invoices()
+            'paid_amount' => (clone $invoices)
+                ->where('status', 'paid')
+                ->sum('total'),
+
+            'pending_invoices' => (clone $invoices)
                 ->whereIn('status', ['pending', 'open'])
                 ->count(),
+
+            'pending_amount' => (clone $invoices)
+                ->whereIn('status', ['pending', 'open'])
+                ->sum('total'),
+
+            'overdue_invoices' => (clone $invoices)
+                ->where('status', 'overdue')
+                ->count(),
+
+            'overdue_amount' => (clone $invoices)
+                ->where('status', 'overdue')
+                ->sum('total'),
         ];
+        $invoiceAmountsByStatus = (clone $invoices)
+            ->whereIn('status', ['paid', 'pending', 'open', 'overdue'])
+            ->selectRaw('status, currency, SUM(total) as amount')
+            ->groupBy('status', 'currency')
+            ->get()
+            ->groupBy('status');
 
-        $paidRevenue = $team->invoices()
-            ->where('status', 'paid')
-            ->sum('total');
+        $pendingAmountsByCurrency = (clone $invoices)
+            ->whereIn('status', ['pending', 'open'])
+            ->selectRaw('currency, SUM(total) as amount')
+            ->groupBy('currency')
+            ->get();
 
-        $recentInvoices = $team->invoices()
+        $paidRevenue = $stats['paid_amount'];
+
+        $recentInvoices = (clone $invoices)
             ->latest()
             ->limit(5)
             ->get();
+
+        $upcomingRenewals = $team->subscriptions()
+            ->with(['planPrice.plan'])
+            ->active()
+            ->endingWithin(30)
+            ->orderBy('ends_at')
+            ->get();
+
+        $upcomingRenewalsCount = $upcomingRenewals->count();
 
         return view('dashboard', compact(
             'team',
             'subscription',
             'stats',
+            'invoiceAmountsByStatus',
+            'pendingAmountsByCurrency',
             'paidRevenue',
-            'recentInvoices'
+            'recentInvoices',
+            'upcomingRenewals',
+            'upcomingRenewalsCount'
         ));
     }
 }

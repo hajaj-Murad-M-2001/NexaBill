@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\PlanPrice;
-use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Billing\StripeCheckoutGateway;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -63,5 +62,37 @@ class StripeCheckoutTenantIsolationTest extends TestCase
             $teamB->id,
             (int) $captured['metadata']['team_id']
         );
+    }
+
+    public function test_admin_in_one_team_cannot_checkout_for_another_team_as_member(): void
+    {
+        $ownerA = User::factory()->create();
+        $ownerB = User::factory()->create();
+
+        $teamA = $ownerA->personalTeam;
+        $teamB = $ownerB->personalTeam;
+
+        $admin = User::factory()->create();
+
+        $teamA->users()->attach($admin->id, [
+            'role' => 'admin',
+        ]);
+
+        $teamB->users()->attach($admin->id, [
+            'role' => 'member',
+        ]);
+
+        $admin->setCurrentTeam($teamB);
+
+        $planPrice = PlanPrice::factory()->create([
+            'price' => 10,
+            'gateway_price_id' => 'price_test_123',
+        ]);
+
+        Sanctum::actingAs($admin);
+
+        $this->postJson('/api/subscriptions/checkout', [
+            'plan_price_id' => $planPrice->id,
+        ])->assertForbidden();
     }
 }

@@ -7,6 +7,7 @@ use App\Models\Team;
 use App\Notifications\PaymentFailedNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class PaymentFailedNotificationTest extends TestCase
@@ -27,7 +28,7 @@ class PaymentFailedNotificationTest extends TestCase
         ]);
     }
 
-    private function postPaymentFailed(string $eventId): \Illuminate\Testing\TestResponse
+    private function postPaymentFailed(string $eventId): TestResponse
     {
         $payload = json_encode([
             'id' => $eventId,

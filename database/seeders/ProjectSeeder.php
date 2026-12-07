@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
 use App\Models\Project;
-use App\Models\Team; // أو المستخدم حسب هيكل قاعدة البيانات لديك
+use App\Models\Team;
+use Illuminate\Database\Seeder; // أو المستخدم حسب هيكل قاعدة البيانات لديك
 
 class ProjectSeeder extends Seeder
 {

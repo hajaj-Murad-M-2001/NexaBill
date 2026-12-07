@@ -4,8 +4,8 @@ namespace Database\Seeders;
 
 use App\Models\Feature;
 use App\Models\Plan;
-use App\Models\User;
 use App\Models\Project;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -123,7 +123,7 @@ class DatabaseSeeder extends Seeder
 
         // 6. ربط الفريق الشخصي بالخطة المجانية
         $personalTeam = $user->personalTeam;
-        if ($personalTeam && !$personalTeam->subscriptions()->exists()) {
+        if ($personalTeam && ! $personalTeam->subscriptions()->exists()) {
             $freePrice = $freePlan->prices()->first();
             $personalTeam->subscriptions()->create([
                 'plan_price_id' => $freePrice->id,
@@ -142,5 +142,6 @@ class DatabaseSeeder extends Seeder
                 ]);
             }
         }
+        $this->call(InvoiceSeeder::class);
     }
 }

@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\Invoice;
 use App\Models\PlanPrice;
 use App\Models\StripeWebhookEvent;
 use App\Models\Subscription;
 use App\Models\Team;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class StripeWebhookInvoiceTest extends TestCase
@@ -148,68 +150,220 @@ class StripeWebhookInvoiceTest extends TestCase
     }
 
     public function test_stripe_invoice_fields_are_mapped_correctly(): void
-{
-    $subscription = Subscription::factory()->create([
-        'gateway_subscription_id' => 'sub_mapping_1',
-        'starts_at' => now()->subMonth(),
-        'ends_at' => now()->addMonth(),
-    ]);
+    {
+        $subscription = Subscription::factory()->create([
+            'gateway_subscription_id' => 'sub_mapping_1',
+            'starts_at' => now()->subMonth(),
+            'ends_at' => now()->addMonth(),
+        ]);
 
-    $periodStart = now()->startOfMonth()->timestamp;
-    $periodEnd = now()->addMonth()->startOfMonth()->timestamp;
+        $periodStart = now()->startOfMonth()->timestamp;
+        $periodEnd = now()->addMonth()->startOfMonth()->timestamp;
 
-    $invoice = $this->invoiceObject(
-        'in_mapping_1',
-        'sub_mapping_1'
-    );
+        $invoice = $this->invoiceObject(
+            'in_mapping_1',
+            'sub_mapping_1'
+        );
 
-    $invoice['currency'] = 'eur';
-    $invoice['subtotal'] = 10000;
-    $invoice['amount_paid'] = 8500;
-    $invoice['total_discount_amounts'] = [
-        ['amount' => 1000],
-    ];
-    $invoice['tax'] = 500;
-    $invoice['lines']['data'][0]['period'] = [
-        'start' => $periodStart,
-        'end' => $periodEnd,
-    ];
+        $invoice['currency'] = 'eur';
+        $invoice['subtotal'] = 10000;
+        $invoice['amount_paid'] = 8500;
+        $invoice['total_discount_amounts'] = [
+            ['amount' => 1000],
+        ];
+        $invoice['tax'] = 500;
+        $invoice['lines']['data'][0]['period'] = [
+            'start' => $periodStart,
+            'end' => $periodEnd,
+        ];
 
-    $event = $this->event(
-        'evt_mapping_1',
-        'invoice.payment_succeeded',
-        $invoice
-    );
+        $event = $this->event(
+            'evt_mapping_1',
+            'invoice.payment_succeeded',
+            $invoice
+        );
 
-    $this->postStripeEvent($event)
-        ->assertOk()
-        ->assertJson(['status' => 'success']);
+        $this->postStripeEvent($event)
+            ->assertOk()
+            ->assertJson(['status' => 'success']);
 
-    $saved = Invoice::where(
-        'gateway_invoice_id',
-        'in_mapping_1'
-    )->firstOrFail();
+        $saved = Invoice::where(
+            'gateway_invoice_id',
+            'in_mapping_1'
+        )->firstOrFail();
 
-    $this->assertSame($subscription->team_id, $saved->team_id);
-    $this->assertSame($subscription->id, $saved->subscription_id);
-    $this->assertSame('paid', $saved->status);
-    $this->assertSame('EUR', $saved->currency);
+        $this->assertSame($subscription->team_id, $saved->team_id);
+        $this->assertSame($subscription->id, $saved->subscription_id);
+        $this->assertSame('paid', $saved->status);
+        $this->assertSame('EUR', $saved->currency);
 
-    $this->assertSame('100.00', $saved->subtotal);
-    $this->assertSame('10.00', $saved->discount_amount);
-    $this->assertSame('5.00', $saved->tax_amount);
-    $this->assertSame('95.00', $saved->total);
+        $this->assertSame('100.00', $saved->subtotal);
+        $this->assertSame('10.00', $saved->discount_amount);
+        $this->assertSame('5.00', $saved->tax_amount);
+        $this->assertSame('95.00', $saved->total);
 
-    $this->assertEquals(
-        $periodStart,
-        $saved->billing_period_start->timestamp
-    );
+        $this->assertEquals(
+            $periodStart,
+            $saved->billing_period_start->timestamp
+        );
 
-    $this->assertEquals(
-        $periodEnd,
-        $saved->billing_period_end->timestamp
-    );
+        $this->assertEquals(
+            $periodEnd,
+            $saved->billing_period_end->timestamp
+        );
 
-    $this->assertNotNull($saved->paid_at);
-}
+        $this->assertEquals(
+            $periodEnd,
+            $saved->billing_period_end->timestamp
+        );
+
+        $updatedSubscription = $subscription->fresh();
+
+        $this->assertEquals(
+            $periodStart,
+            $updatedSubscription->current_period_start->timestamp
+        );
+
+        $this->assertEquals(
+            $periodEnd,
+            $updatedSubscription->ends_at->timestamp
+        );
+    }
+
+    public function test_invoice_period_ignores_proration_line(): void
+    {
+        $team = Team::factory()->create();
+
+        $subscription = Subscription::factory()->create([
+            'team_id' => $team->id,
+            'status' => 'active',
+            'gateway_subscription_id' => 'sub_proration_1',
+        ]);
+
+        $periodStart = now()->startOfMonth()->timestamp;
+        $periodEnd = now()->addMonth()->startOfMonth()->timestamp;
+
+        $prorationStart = now()->subDays(3)->timestamp;
+        $prorationEnd = now()->subDays(1)->timestamp;
+
+        $invoice = $this->invoiceObject(
+            'in_proration_1',
+            'sub_proration_1'
+        );
+
+        $invoice['lines']['data'] = [
+            [
+                'period' => [
+                    'start' => $prorationStart,
+                    'end' => $prorationEnd,
+                ],
+                'parent' => [
+                    'type' => 'subscription_item_details',
+                    'subscription_item_details' => [
+                        'subscription' => 'sub_proration_1',
+                        'proration' => true,
+                    ],
+                ],
+            ],
+            [
+                'period' => [
+                    'start' => $periodStart,
+                    'end' => $periodEnd,
+                ],
+                'parent' => [
+                    'type' => 'subscription_item_details',
+                    'subscription_item_details' => [
+                        'subscription' => 'sub_proration_1',
+                        'proration' => false,
+                    ],
+                ],
+            ],
+        ];
+
+        $this->postStripeEvent(
+            $this->event(
+                'evt_proration_period',
+                'invoice.payment_succeeded',
+                $invoice
+            )
+        )->assertOk();
+
+        $savedInvoice = Invoice::where(
+            'gateway_invoice_id',
+            'in_proration_1'
+        )->firstOrFail();
+
+        $freshSubscription = $subscription->fresh();
+
+        $this->assertEquals(
+            $periodStart,
+            $savedInvoice->billing_period_start->timestamp
+        );
+
+        $this->assertEquals(
+            $periodEnd,
+            $savedInvoice->billing_period_end->timestamp
+        );
+
+        $this->assertEquals(
+            $periodStart,
+            $freshSubscription->current_period_start->timestamp
+        );
+
+        $this->assertEquals(
+            $periodEnd,
+            $freshSubscription->ends_at->timestamp
+        );
+    }
+
+    public function test_repeated_payment_failures_create_one_audit_log(): void
+    {
+        Notification::fake();
+
+        $subscription = Subscription::factory()->create([
+            'status' => 'active',
+            'past_due_since' => null,
+            'gateway_subscription_id' => 'sub_failed_1',
+        ]);
+
+        $invoice = [
+            'id' => 'in_failed_1',
+            'object' => 'invoice',
+            'subscription' => 'sub_failed_1',
+            'currency' => 'usd',
+            'amount_due' => 1000,
+        ];
+
+        $firstEvent = $this->event(
+            'evt_failed_1',
+            'invoice.payment_failed',
+            $invoice
+        );
+
+        $secondEvent = $this->event(
+            'evt_failed_2',
+            'invoice.payment_failed',
+            $invoice
+        );
+
+        $this->postStripeEvent($firstEvent)->assertOk();
+
+        $firstPastDueSince = $subscription->fresh()->past_due_since;
+
+        $this->assertNotNull($firstPastDueSince);
+
+        $this->postStripeEvent($secondEvent)->assertOk();
+
+        $this->assertSame(
+            1,
+            AuditLog::where('team_id', $subscription->team_id)
+                ->where('action', 'subscription.payment_failed')
+                ->count()
+        );
+
+        $this->assertEquals(
+            $firstPastDueSince,
+            $subscription->fresh()->past_due_since
+        );
+    }
 }

@@ -2,16 +2,21 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\QueryException;
-use Carbon\CarbonInterface;
+use InvalidArgumentException;
 
 class UsageRecord extends Model
 {
     use HasFactory;
+
+    public const TYPE_BILLING = 'billing';
+
+    public const TYPE_GRACE = 'grace';
 
     protected $fillable = [
         'subscription_id',
@@ -19,6 +24,7 @@ class UsageRecord extends Model
         'used_quantity',
         'period_start',
         'period_end',
+        'period_type',
     ];
 
     protected $casts = [
@@ -37,54 +43,68 @@ class UsageRecord extends Model
         return $this->belongsTo(Feature::class);
     }
 
-    /**
-     * الصف يلي بيغطي اللحظة الحالية (الدورة الجارية) لهاي الميزة ولهاي الاشتراك
-     */
     public function scopeCurrent(Builder $query): Builder
     {
-        return $query->where('period_start', '<=', now())
-                      ->where('period_end', '>=', now());
+        return $query
+            ->where('period_start', '<=', now())
+            ->where('period_end', '>', now());
     }
 
-    /**
-     * يزيد الاستهلاك لدورة محددة بشكل آمن حتى مع طلبات متزامنة (زي API calls كثيرة بنفس اللحظة).
-     * period_start/period_end بتيجي من منطق الاشتراك (بداية/نهاية الدورة الحالية)، مش محسوبة هون
-     * عشان ما يصير ربط صارم بشكل حساب الدورة بالـ Subscription.
-     *
-     * تنبيه: هاي الدالة ما بتفحص الحد. للميزات المحدودة استخدم incrementUsageWithinLimit.
-     */
+    public function scopeBilling(Builder $query): Builder
+    {
+        return $query->where('period_type', self::TYPE_BILLING);
+    }
+
+    public function scopeGrace(Builder $query): Builder
+    {
+        return $query->where('period_type', self::TYPE_GRACE);
+    }
+
     public static function incrementUsage(
         Subscription $subscription,
         Feature $feature,
         CarbonInterface $periodStart,
         CarbonInterface $periodEnd,
-        int $amount = 1
+        int $amount = 1,
+        string $periodType = self::TYPE_BILLING
     ): self {
-        $record = static::firstOrCreateForPeriod($subscription, $feature, $periodStart, $periodEnd);
+        static::validatePeriod($periodStart, $periodEnd, $amount, $periodType);
+
+        $record = static::firstOrCreateForPeriod(
+            $subscription,
+            $feature,
+            $periodStart,
+            $periodEnd,
+            $periodType
+        );
 
         $record->increment('used_quantity', $amount);
 
         return $record->fresh();
     }
 
-    /**
-     * يزيد الاستهلاك فقط لو ما بيتجاوز الحد، بجملة UPDATE وحدة ذرية:
-     *   UPDATE usage_records SET used_quantity = used_quantity + ? WHERE id = ? AND used_quantity <= ? - ?
-     * فطلبين متزامنين ما بيقدروا يتخطوا الحد مع بعض (خلاف: فحص canUse() ثم increment).
-     *
-     * بيرجّع الصف المحدَّث، أو null لو الزيادة كانت رح تتجاوز الحد ($limit = null يعني غير محدود).
-     * استدعيها داخل نفس DB::transaction للعملية اللي بتستهلك الميزة، عشان لو العملية فشلت
-     * الـ rollback يرجّع العدّاد.
-     */
     public static function incrementUsageWithinLimit(
         Subscription $subscription,
         Feature $feature,
         CarbonInterface $periodStart,
         CarbonInterface $periodEnd,
         int $amount = 1,
-        ?int $limit = null
+        ?int $limit = null,
+        string $periodType = self::TYPE_BILLING
     ): ?self {
-        $record = static::firstOrCreateForPeriod($subscription, $feature, $periodStart, $periodEnd);
+        static::validatePeriod($periodStart, $periodEnd, $amount, $periodType);
+
+        if ($limit !== null && $limit < 0) {
+            throw new InvalidArgumentException('Usage limit cannot be negative.');
+        }
+
+        $record = static::firstOrCreateForPeriod(
+            $subscription,
+            $feature,
+            $periodStart,
+            $periodEnd,
+            $periodType
+        );
 
         $query = static::whereKey($record->id);
 
@@ -101,12 +121,14 @@ class UsageRecord extends Model
         Subscription $subscription,
         Feature $feature,
         CarbonInterface $periodStart,
-        CarbonInterface $periodEnd
+        CarbonInterface $periodEnd,
+        string $periodType
     ): self {
         $attributes = [
             'subscription_id' => $subscription->id,
             'feature_id' => $feature->id,
             'period_start' => $periodStart,
+            'period_type' => $periodType,
         ];
 
         try {
@@ -115,9 +137,35 @@ class UsageRecord extends Model
                 'used_quantity' => 0,
             ]);
         } catch (QueryException $e) {
-            // تصادم نادر: طلبان وصلوا بنفس اللحظة وحاولوا ينشئوا نفس الصف معاً
-            // (unique constraint على subscription_id+feature_id+period_start) - نعيد الجلب بدل ما نفشل
-            return static::where($attributes)->firstOrFail();
+            $record = static::where($attributes)->first();
+
+            if ($record) {
+                return $record;
+            }
+
+            throw $e;
+        }
+    }
+
+    protected static function validatePeriod(
+        CarbonInterface $periodStart,
+        CarbonInterface $periodEnd,
+        int $amount,
+        string $periodType
+    ): void {
+        if ($amount <= 0) {
+            throw new InvalidArgumentException('Usage amount must be greater than zero.');
+        }
+
+        if ($periodEnd->lessThanOrEqualTo($periodStart)) {
+            throw new InvalidArgumentException('Usage period end must be after its start.');
+        }
+
+        if (! in_array($periodType, [
+            self::TYPE_BILLING,
+            self::TYPE_GRACE,
+        ], true)) {
+            throw new InvalidArgumentException('Invalid usage period type.');
         }
     }
 
@@ -127,7 +175,7 @@ class UsageRecord extends Model
             return null;
         }
 
-        if ($limit === 0) {
+        if ($limit <= 0) {
             return 100.0;
         }
 

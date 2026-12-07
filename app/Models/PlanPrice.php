@@ -91,7 +91,7 @@ class PlanPrice extends Model
      */
     public function formattedPrice(): string
     {
-        return number_format((float) $this->price, 2) . ' ' . $this->currency;
+        return number_format((float) $this->price, 2).' '.$this->currency;
     }
 
     public function scopeActive(Builder $query): Builder

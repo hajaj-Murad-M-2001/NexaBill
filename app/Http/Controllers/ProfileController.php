@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Models\Subscription;
+use App\Services\AuditLogService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,27 +21,45 @@ class ProfileController extends Controller
         ]);
     }
 
-    /**
-     * Update the user's profile information.
-     */
-    public function update(ProfileUpdateRequest $request): RedirectResponse
-    {
-        $request->user()->fill($request->validated());
+    public function update(
+        ProfileUpdateRequest $request,
+        AuditLogService $auditLogs
+    ): RedirectResponse {
+        $user = $request->user();
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        $user->fill($request->validated());
+
+        if ($user->isDirty('email')) {
+            $user->email_verified_at = null;
         }
 
-        $request->user()->save();
+        $user->save();
+
+        $changedFields = array_values(array_intersect(
+            array_keys($user->getChanges()),
+            ['name', 'email']
+        ));
+
+        if ($changedFields !== []) {
+            $auditLogs->log(
+                action: 'profile.updated',
+                user: $user,
+                subject: $user,
+                description: 'تم تحديث بيانات الملف الشخصي.',
+                properties: [
+                    'changed_fields' => $changedFields,
+                ],
+                category: 'profile',
+            );
+        }
 
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
     }
 
-    /**
-     * Delete the user's account (soft delete).
-     */
-    public function destroy(Request $request): RedirectResponse
-    {
+    public function destroy(
+        Request $request,
+        AuditLogService $auditLogs
+    ): RedirectResponse {
         $request->validateWithBag('userDeletion', [
             'password' => ['required', 'current_password'],
         ]);
@@ -64,8 +83,14 @@ class ProfileController extends Controller
                 'password' => 'Cancel your active subscription before deleting your account.',
             ])->errorBag('userDeletion');
         }
+        $auditLogs->log(
+            action: 'profile.deleted',
+            user: $user,
+            subject: $user,
+            description: 'تم حذف الحساب الشخصي.',
+            category: 'profile',
+        );
 
-        // الحذف أولاً، وبعدين تسجيل الخروج (قبل هيك كان يطلع المستخدم لو فشل الحذف)
         $user->delete();
 
         Auth::logout();

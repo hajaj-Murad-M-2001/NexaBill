@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\Feature;
 use App\Models\Invoice;
+use App\Models\Plan;
 use App\Models\PlanFeature;
+use App\Models\PlanPrice;
 use App\Models\Project;
 use App\Models\Subscription;
 use App\Models\Team;
@@ -90,34 +92,34 @@ class TenantIsolationTest extends TestCase
         $userA = User::factory()->create(['current_team_id' => $teamA->id]);
         $teamA->users()->attach($userA->id, ['role' => 'owner']);
 
-        $plan = \App\Models\Plan::factory()->create();
+        $plan = Plan::factory()->create();
 
-$feature = Feature::firstOrCreate(
-    ['code' => 'projects_limit'],
-    [
-        'name' => 'Projects Limit',
-        'unit' => null,
-        'is_metered' => false,
-        'is_boolean' => false,
-        'sort_order' => 0,
-    ]
-);
+        $feature = Feature::firstOrCreate(
+            ['code' => 'projects_limit'],
+            [
+                'name' => 'Projects Limit',
+                'unit' => null,
+                'is_metered' => false,
+                'is_boolean' => false,
+                'sort_order' => 0,
+            ]
+        );
 
-PlanFeature::firstOrCreate(
-    [
-        'plan_id' => $plan->id,
-        'feature_id' => $feature->id,
-    ],
-    [
-        'limit_value' => 10,
-        'bool_value' => false,
-        'is_enabled' => true,
-    ]
-);
+        PlanFeature::firstOrCreate(
+            [
+                'plan_id' => $plan->id,
+                'feature_id' => $feature->id,
+            ],
+            [
+                'limit_value' => 10,
+                'bool_value' => false,
+                'is_enabled' => true,
+            ]
+        );
 
-$planPrice = \App\Models\PlanPrice::factory()->create([
-    'plan_id' => $plan->id,
-]);
+        $planPrice = PlanPrice::factory()->create([
+            'plan_id' => $plan->id,
+        ]);
 
         // 3. إنشاء اشتراك فعال مرتبط بالسعر والفريق
         Subscription::factory()->create([
@@ -189,5 +191,69 @@ $planPrice = \App\Models\PlanPrice::factory()->create([
         $response->assertJsonMissing([
             'id' => $invoiceB->id,
         ]);
+    }
+
+    public function test_team_member_can_view_only_invoices_from_their_current_team(): void
+    {
+        $teamA = Team::factory()->create();
+        $teamB = Team::factory()->create();
+
+        $member = User::factory()->create([
+            'current_team_id' => $teamA->id,
+        ]);
+
+        $teamA->users()->attach($member->id, [
+            'role' => 'member',
+        ]);
+
+        $invoiceA = Invoice::create([
+            'team_id' => $teamA->id,
+            'status' => 'paid',
+            'currency' => 'usd',
+            'subtotal' => 100,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+        ]);
+
+        $invoiceB = Invoice::create([
+            'team_id' => $teamB->id,
+            'status' => 'paid',
+            'currency' => 'usd',
+            'subtotal' => 200,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+        ]);
+
+        $response = $this->actingAs($member)
+            ->get(route('invoices.index'));
+
+        $response->assertOk();
+        $response->assertViewHas('invoices', function ($invoices) use ($invoiceA, $invoiceB) {
+            return $invoices->contains('id', $invoiceA->id)
+                && ! $invoices->contains('id', $invoiceB->id);
+        });
+    }
+
+    public function test_non_member_cannot_view_another_teams_invoices_page(): void
+    {
+        $team = Team::factory()->create();
+        $outsider = User::factory()->create();
+
+        $foreignInvoice = Invoice::create([
+            'team_id' => $team->id,
+            'status' => 'paid',
+            'currency' => 'usd',
+            'subtotal' => 100,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+        ]);
+
+        $response = $this->actingAs($outsider)
+            ->get(route('invoices.index'));
+
+        $response->assertOk();
+        $response->assertViewHas('invoices', function ($invoices) use ($foreignInvoice) {
+            return ! $invoices->contains('id', $foreignInvoice->id);
+        });
     }
 }

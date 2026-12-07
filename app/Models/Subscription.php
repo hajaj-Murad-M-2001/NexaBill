@@ -21,6 +21,7 @@ class Subscription extends Model
         'status',
         'quantity',
         'starts_at',
+        'current_period_start',
         'ends_at',
         'trial_ends_at',
         'canceled_at',
@@ -36,7 +37,8 @@ class Subscription extends Model
         'ends_at' => 'datetime',
         'trial_ends_at' => 'datetime',
         'canceled_at' => 'datetime',
-         'past_due_since' => 'datetime',
+        'past_due_since' => 'datetime',
+        'current_period_start' => 'datetime',
     ];
 
     public function team(): BelongsTo
@@ -86,9 +88,6 @@ class Subscription extends Model
         return $this->canceled_at !== null;
     }
 
-    /**
-     * انلغى بس لسا الوصول متاح لين نهاية الدورة المدفوعة (سلوك شائع بمعظم SaaS)
-     */
     public function onGracePeriod(): bool
     {
         return $this->isCanceled()
@@ -96,9 +95,48 @@ class Subscription extends Model
             && $this->ends_at->isFuture();
     }
 
-    /**
-     * إلغاء الاشتراك - الوصول يضل شغال لين ends_at (ما يوقف فوراً)
-     */
+    public function isWithinAccessPeriod(): bool
+    {
+        $graceDays = (int) config('billing.grace_days', 7);
+
+        return match ($this->status) {
+            'active' => $this->hasAccessAsActive(),
+
+            'trialing' => $this->trial_ends_at === null
+                || $this->trial_ends_at->isFuture(),
+
+            'past_due' => $this->past_due_since !== null
+                && $this->past_due_since->greaterThanOrEqualTo(
+                    now()->subDays($graceDays)
+                ),
+
+            'canceled' => $this->ends_at !== null
+                && $this->ends_at->isFuture(),
+
+            default => false,
+        };
+    }
+
+    private function hasAccessAsActive(): bool
+    {
+        if (
+            $this->gateway === null
+            && $this->planPrice !== null
+            && (float) $this->planPrice->price <= 0
+            && $this->ends_at === null
+        ) {
+            return true;
+        }
+
+        if ($this->gateway === 'paypal') {
+            return $this->ends_at !== null
+                && $this->ends_at->isFuture();
+        }
+
+        return $this->ends_at === null
+            || $this->ends_at->isFuture();
+    }
+
     public function cancel(?string $reason = null): void
     {
         $this->forceFill([
@@ -108,9 +146,6 @@ class Subscription extends Model
         ])->save();
     }
 
-    /**
-     * استئناف اشتراك ملغي قبل انتهاء الدورة الحالية
-     */
     public function resume(): void
     {
         $this->forceFill([
@@ -153,5 +188,77 @@ class Subscription extends Model
         return $query->whereBetween('ends_at', [now(), now()->addDays($days)]);
     }
 
-    
+    public function scopeWithAccess(Builder $query): Builder
+    {
+        $graceDays = (int) config('billing.grace_days', 7);
+        $now = now();
+
+        return $query->where(function ($query) use ($graceDays, $now) {
+
+            // الاشتراكات النشطة
+            $query->where(function ($query) use ($now) {
+                $query->where('status', 'active')
+                    ->where(function ($query) use ($now) {
+
+                        // الخطة المجانية: وصول دائم
+                        $query->where(function ($query) use ($now) {
+                            $query->whereNull('gateway')
+                                ->where(function ($query) use ($now) {
+                                    $query->whereNull('ends_at')
+                                        ->orWhere('ends_at', '>', $now);
+                                })
+                                ->whereHas('planPrice', function ($priceQuery) {
+                                    $priceQuery->where('price', '<=', 0);
+                                });
+                        })
+
+                        // Stripe: السماح حتى وصول بيانات الفترة من Webhook
+                            ->orWhere(function ($query) use ($now) {
+                                $query->where('gateway', 'stripe')
+                                    ->where(function ($query) use ($now) {
+                                        $query->whereNull('ends_at')
+                                            ->orWhere('ends_at', '>', $now);
+                                    });
+                            })
+// PayPal والاشتراكات المحلية المدفوعة
+                            ->orWhere(function ($query) use ($now) {
+                                $query->where(function ($query) {
+                                    $query->where('gateway', 'paypal')
+                                        ->orWhere(function ($query) {
+                                            $query->whereNull('gateway')
+                                                ->whereHas('planPrice', function ($priceQuery) {
+                                                    $priceQuery->where('price', '>', 0);
+                                                });
+                                        });
+                                })
+                                    ->whereNotNull('ends_at')
+                                    ->where('ends_at', '>', $now);
+                            });
+                    });
+            })
+
+            // الفترة التجريبية
+                ->orWhere(function ($query) use ($now) {
+                    $query->where('status', 'trialing')
+                        ->where(function ($query) use ($now) {
+                            $query->whereNull('trial_ends_at')
+                                ->orWhere('trial_ends_at', '>', $now);
+                        });
+                })
+
+            // فترة السماح بعد فشل الدفع
+                ->orWhere(function ($query) use ($graceDays, $now) {
+                    $query->where('status', 'past_due')
+                        ->whereNotNull('past_due_since')
+                        ->where('past_due_since', '>=', $now->copy()->subDays($graceDays));
+                })
+
+            // الاشتراك الملغي يبقى متاحاً حتى نهاية الفترة المدفوعة
+                ->orWhere(function ($query) use ($now) {
+                    $query->where('status', 'canceled')
+                        ->whereNotNull('ends_at')
+                        ->where('ends_at', '>', $now);
+                });
+        });
+    }
 }

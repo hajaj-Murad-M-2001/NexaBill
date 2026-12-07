@@ -45,10 +45,10 @@ class CheckoutTrialTest extends TestCase
         $this->postJson($this->uri, ['plan_price_id' => $planPrice->id])
             ->assertOk()
             ->assertJson(['status' => 'success', 'checkout_url' => 'https://checkout.stripe.test/session']);
-        
+
         $this->assertSame(14, $captured['subscription_data']['trial_period_days'] ?? null);
-        $this->assertSame(14, $captured['metadata']['trial_days']?? null);
-        $this->assertSame($user->email, $captured['customer_email']?? null);
+        $this->assertSame(14, $captured['metadata']['trial_days'] ?? null);
+        $this->assertSame($user->email, $captured['customer_email'] ?? null);
     }
 
     public function test_plan_without_trial_sends_no_trial_parameters(): void
@@ -62,9 +62,9 @@ class CheckoutTrialTest extends TestCase
         Sanctum::actingAs($user);
 
         $this->postJson($this->uri, ['plan_price_id' => $planPrice->id])->assertOk();
-            /** @var array $captured */
+        /** @var array $captured */
         $this->assertArrayNotHasKey('subscription_data', $captured);
-        $this->assertArrayNotHasKey('trial_days', $captured['metadata']?? null);
+        $this->assertArrayNotHasKey('trial_days', $captured['metadata'] ?? null);
     }
 
     public function test_returning_team_gets_no_trial_and_reuses_its_stripe_customer(): void
@@ -88,8 +88,46 @@ class CheckoutTrialTest extends TestCase
         $this->postJson($this->uri, ['plan_price_id' => $planPrice->id])->assertOk();
         /** @var array $captured */
         $this->assertArrayNotHasKey('subscription_data', $captured); // ما بتتكرر التجربة
-        $this->assertSame('cus_previous', $captured['customer']?? null);
+        $this->assertSame('cus_previous', $captured['customer'] ?? null);
         $this->assertArrayNotHasKey('customer_email', $captured);
+    }
+
+    public function test_new_team_gets_trial_even_if_user_had_a_stripe_subscription_in_another_team(): void
+    {
+        $user = User::factory()->create();
+
+        $otherTeam = User::factory()->create()->personalTeam;
+
+        $otherTeam->users()->attach($user->id, [
+            'role' => 'member',
+        ]);
+
+        Subscription::factory()->create([
+            'team_id' => $otherTeam->id,
+            'status' => 'canceled',
+            'gateway' => 'stripe',
+            'gateway_subscription_id' => 'sub_previous',
+        ]);
+
+        $user->setCurrentTeam($user->personalTeam);
+
+        $planPrice = PlanPrice::factory()->create([
+            'trial_period_days' => 14,
+        ]);
+
+        $captured = null;
+        $this->captureGateway($captured);
+
+        Sanctum::actingAs($user);
+
+        $this->postJson($this->uri, [
+            'plan_price_id' => $planPrice->id,
+        ])->assertOk();
+
+        $this->assertSame(
+            14,
+            $captured['subscription_data']['trial_period_days'] ?? null
+        );
     }
 
     public function test_stripe_failure_returns_502(): void

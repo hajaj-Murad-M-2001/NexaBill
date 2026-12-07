@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\Invoice;
 use App\Models\PlanPrice;
 use App\Models\StripeWebhookEvent;
@@ -138,6 +139,19 @@ class StripeWebhookIdempotencyTest extends TestCase
             )->count()
         );
 
+        $this->assertDatabaseHas('audit_logs', [
+            'team_id' => $team->id,
+            'action' => 'subscription.activated',
+            'category' => 'subscription',
+        ]);
+
+        $this->assertSame(
+            1,
+            AuditLog::where('action', 'subscription.activated')
+                ->where('team_id', $team->id)
+                ->count()
+        );
+
         $this->assertSame(
             1,
             StripeWebhookEvent::where(
@@ -197,6 +211,18 @@ class StripeWebhookIdempotencyTest extends TestCase
                 'gateway_invoice_id',
                 'in_test_1'
             )->count()
+        );
+        $this->assertDatabaseHas('audit_logs', [
+            'team_id' => $team->id,
+            'action' => 'subscription.payment_succeeded',
+            'category' => 'subscription',
+        ]);
+
+        $this->assertSame(
+            1,
+            AuditLog::where('action', 'subscription.payment_succeeded')
+                ->where('team_id', $team->id)
+                ->count()
         );
     }
 

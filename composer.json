@@ -1,15 +1,16 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/laravel",
-    "type": "project",
-    "description": "The skeleton application for the Laravel framework.",
+    "name": "nexabill/nexabill",
+"type": "project",
+"description": "NexaBill - SaaS Subscription and Billing Management Platform",
     "keywords": ["laravel", "framework"],
-    "license": "MIT",
+    "license": ["proprietary"],
     "require": {
         "php": "^8.3",
         "laravel/framework": "^13.17",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
+        "mpdf/mpdf": "^8.3",
         "stripe/stripe-php": "^21.3"
     },
     "require-dev": {
@@ -20,8 +21,8 @@
         "laravel/pint": "^1.27",
         "mockery/mockery": "^1.6",
         "nunomaduro/collision": "^8.6",
-        "pestphp/pest": "*",
-        "pestphp/pest-plugin-laravel": "*"
+        "pestphp/pest": "^5.2",
+        "pestphp/pest-plugin-laravel": "^5.0"
     },
     "autoload": {
         "psr-4": {

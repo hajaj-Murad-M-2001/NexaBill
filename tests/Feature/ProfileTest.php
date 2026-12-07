@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -12,9 +13,8 @@ class ProfileTest extends TestCase
 
     public function test_profile_page_is_displayed(): void
     {
-        /** @var \App\Models\User $user */
-
-          $user = User::factory()->createOne();
+        /** @var User $user */
+        $user = User::factory()->createOne();
 
         $response = $this
             ->actingAs($user)
@@ -25,9 +25,8 @@ class ProfileTest extends TestCase
 
     public function test_profile_information_can_be_updated(): void
     {
-        /** @var \App\Models\User $user */
-
-           $user = User::factory()->createOne();
+        /** @var User $user */
+        $user = User::factory()->createOne();
 
         $response = $this
             ->actingAs($user)
@@ -45,13 +44,30 @@ class ProfileTest extends TestCase
         $this->assertSame('Test User', $user->name);
         $this->assertSame('test@example.com', $user->email);
         $this->assertNull($user->email_verified_at);
+        $this->assertDatabaseHas('audit_logs', [
+            'user_id' => $user->id,
+            'action' => 'profile.updated',
+            'category' => 'profile',
+            'subject_type' => $user->getMorphClass(),
+            'subject_id' => $user->id,
+        ]);
+        $log = AuditLog::where('user_id', $user->id)
+            ->where('action', 'profile.updated')
+            ->firstOrFail();
+
+        $this->assertEqualsCanonicalizing(
+            ['name', 'email'],
+            $log->properties['changed_fields']
+        );
+
+        $this->assertArrayNotHasKey('password', $log->properties);
+        $this->assertArrayNotHasKey('email', $log->properties);
     }
 
     public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged(): void
     {
-        /** @var \App\Models\User $user */
-
-          $user = User::factory()->createOne();
+        /** @var User $user */
+        $user = User::factory()->createOne();
 
         $response = $this
             ->actingAs($user)
@@ -69,9 +85,8 @@ class ProfileTest extends TestCase
 
     public function test_user_can_delete_their_account(): void
     {
-        /** @var \App\Models\User $user */
-
-           $user = User::factory()->createOne();
+        /** @var User $user */
+        $user = User::factory()->createOne();
         $response = $this
             ->actingAs($user)
             ->delete('/profile', [
@@ -84,13 +99,19 @@ class ProfileTest extends TestCase
 
         $this->assertGuest();
         $this->assertSoftDeleted($user);
+        $this->assertDatabaseHas('audit_logs', [
+            'user_id' => $user->id,
+            'action' => 'profile.deleted',
+            'category' => 'profile',
+            'subject_type' => $user->getMorphClass(),
+            'subject_id' => $user->id,
+        ]);
     }
 
     public function test_correct_password_must_be_provided_to_delete_account(): void
     {
-        /** @var \App\Models\User $user */
-
-           $user = User::factory()->createOne();
+        /** @var User $user */
+        $user = User::factory()->createOne();
 
         $response = $this
             ->actingAs($user)
