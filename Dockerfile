@@ -15,8 +15,7 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Allow Apache/PHP to read Render Secret Files
-RUN usermod -aG 1000 www-data
-
+RUN groupadd -g 1000 render && usermod -aG render www-data
 # Install PHP extensions
 RUN docker-php-ext-install \
     pdo \
