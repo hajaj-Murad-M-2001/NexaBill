@@ -1,4 +1,17 @@
 
+# Build frontend assets
+FROM node:22-alpine AS frontend
+
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm ci
+
+COPY . .
+RUN npm run build
+
+
+# PHP / Laravel application
 FROM php:8.4-apache
 
 # Install system dependencies
@@ -16,6 +29,7 @@ RUN apt-get update && apt-get install -y \
 
 # Allow Apache/PHP to read Render Secret Files
 RUN groupadd -g 1000 render && usermod -aG render www-data
+
 # Install PHP extensions
 RUN docker-php-ext-install \
     pdo \
@@ -34,6 +48,9 @@ WORKDIR /var/www/html
 
 # Copy application
 COPY . .
+
+# Copy built Vite assets
+COPY --from=frontend /app/public/build /var/www/html/public/build
 
 # Install production dependencies
 RUN composer install --no-dev --optimize-autoloader
